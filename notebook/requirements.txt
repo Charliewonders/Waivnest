@@ -1,0 +1,8 @@
+# Notebook-only dependencies. Install in your own environment after
+# data access is approved; the app itself needs none of these.
+numpy>=1.26,<3
+pandas>=2.2,<3
+scikit-learn>=1.5,<2
+# ONNX export + parity check (export_onnx.py)
+skl2onnx>=1.17
+onnxruntime>=1.19

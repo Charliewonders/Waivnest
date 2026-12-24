@@ -1,0 +1,79 @@
+{
+  "modelVersion": "demo-logistic-v0",
+  "note": "Expected values are from the hand-set DEMO model in app/src/domain/model.ts, not from trained competition data. Regenerate from the trained model after approved training; see export_onnx.py.",
+  "tolerance": 0.0001,
+  "vectors": [
+    {
+      "expected": {
+        "band": "Lower",
+        "pLongStay": 0.2761914954113357
+      },
+      "input": {
+        "ageMonths": 24,
+        "descriptionLength": 300,
+        "dewormed": true,
+        "feeMYR": 150,
+        "gender": "Female",
+        "health": "Healthy",
+        "photoCount": 4,
+        "species": "Dog",
+        "sterilised": true,
+        "vaccinated": true
+      }
+    },
+    {
+      "expected": {
+        "band": "Highest",
+        "pLongStay": 0.7764378926707552
+      },
+      "input": {
+        "ageMonths": 132,
+        "descriptionLength": 90,
+        "dewormed": true,
+        "feeMYR": 180,
+        "gender": "Female",
+        "health": "Minor",
+        "photoCount": 2,
+        "species": "Cat",
+        "sterilised": true,
+        "vaccinated": true
+      }
+    },
+    {
+      "expected": {
+        "band": "Lower",
+        "pLongStay": 0.1752241115649288
+      },
+      "input": {
+        "ageMonths": 8,
+        "descriptionLength": 420,
+        "dewormed": true,
+        "feeMYR": 0,
+        "gender": "Female",
+        "health": "Healthy",
+        "photoCount": 6,
+        "species": "Cat",
+        "sterilised": false,
+        "vaccinated": true
+      }
+    },
+    {
+      "expected": {
+        "band": "Highest",
+        "pLongStay": 0.9527889425092244
+      },
+      "input": {
+        "ageMonths": 96,
+        "descriptionLength": 20,
+        "dewormed": false,
+        "feeMYR": 500,
+        "gender": "Male",
+        "health": "Serious",
+        "photoCount": 0,
+        "species": "Dog",
+        "sterilised": false,
+        "vaccinated": false
+      }
+    }
+  ]
+}

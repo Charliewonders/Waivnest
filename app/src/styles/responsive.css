@@ -1,0 +1,68 @@
+/* Breakpoints at 768 and 1280, plus reduced motion. Mobile layouts are
+   recomposed, not shrunk: the portrait leads on the opening entry,
+   receipt columns follow their forms, tables stack as labelled rows. */
+@media (min-width: 768px) {
+  .container, .section { padding-left: 32px; padding-right: 32px; }
+  .section { padding-top: 56px; padding-bottom: 56px; }
+  .opening { padding-top: 52px; }
+  .opening-grid { grid-template-columns: 0.92fr 1.08fr; gap: 44px; }
+  .opening-photo img { min-height: 520px; }
+  .entry-large { grid-template-columns: 0.95fr 1.05fr; gap: 40px; }
+  .entry-row { grid-template-columns: 112px 1fr auto; }
+  .entry-row img { width: 112px; height: 112px; }
+  .entry-row-side { text-align: right; }
+  .form-grid { grid-template-columns: 1fr 1fr; }
+  .split { grid-template-columns: 1.15fr 0.85fr; gap: 48px; }
+  .split-receipt { grid-template-columns: 1.05fr 0.95fr; }
+  .receipt-column, .result-sheet { position: sticky; top: 24px; }
+  .footer-grid { grid-template-columns: 1.6fr 1fr 1fr; }
+}
+@media (min-width: 1280px) {
+  .entry-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; }
+  .container, .section { padding-left: 40px; padding-right: 40px; }
+  .opening-grid { gap: 64px; }
+  .opening-photo img { min-height: 580px; }
+  .opening-entry { padding-top: 24px; }
+  .section { padding-top: 64px; padding-bottom: 64px; }
+}
+@media (max-width: 767px) {
+  .header-sandbox { margin-left: 0; flex-basis: 100%; }
+  .main-nav { flex-basis: 100%; }
+  .nav-link { padding: 10px 7px; }
+  .opening { padding-top: 24px; }
+  .opening-photo { order: -1; }
+  .opening-photo img { min-height: 300px; max-height: 380px; }
+  .rule-lines li { grid-template-columns: 92px 1fr; gap: 4px 16px; }
+  .entry-row { grid-template-columns: 76px 1fr; }
+  .entry-row img { width: 76px; height: 76px; }
+  .entry-row-side { grid-column: 2; }
+  .register li { grid-template-columns: 38px 1fr; gap: 4px 12px; }
+  .receipt-sheet { padding: 0 20px 24px; }
+  .receipt-sheet figure { margin: 0 -20px; }
+  /* Tables stack as labelled ledger rows. No sideways scrolling. */
+  .table-wrap { overflow-x: visible; }
+  table { min-width: 0; }
+  thead {
+    position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip: rect(0 0 0 0);
+  }
+  tbody tr { display: block; padding: 10px 0; }
+  tbody td {
+    display: flex; justify-content: space-between; gap: 24px;
+    padding: 6px 0; text-align: right;
+  }
+  tbody td::before {
+    content: attr(data-label);
+    color: var(--muted); font-weight: 600; text-align: left;
+  }
+  td.amount { padding-right: 0; text-align: right; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  .btn:active, .preset:active, .link-button:active { transform: none; }
+}
