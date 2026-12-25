@@ -94,9 +94,11 @@ export function hangTag(canvas: HTMLCanvasElement, box: HTMLElement, opts: { fee
   };
   const draw = (now: number) => {
     frame = 0;
-    const dt = Math.min(0.033, (now - last) / 1000); last = now;
+    // A frame can be stamped earlier than the wake-up on a busy device, so time never runs backwards.
+    const dt = Math.max(0, Math.min(0.033, (now - last) / 1000)); last = now;
     // A damped pendulum for the swing and a soft spring for the turn.
     swingV += (-9 * Math.sin(swing) - 0.55 * swingV) * dt; swing += swingV * dt;
+    if (Math.abs(swing) > 0.5) { swing = 0.5 * Math.sign(swing); swingV *= -0.3; }
     spinV += (16 * (target + tilt - spin) - 2.6 * spinV) * dt; spin += spinV * dt;
     paint();
     if (visible) frame = requestAnimationFrame(draw);

@@ -14,3 +14,5 @@ Ten photos from Pexels, free to use under the [Pexels licence](https://www.pexel
 | animal-08.webp | Víctor C. | https://www.pexels.com/photo/elegant-black-cat-with-glossy-fur-in-soft-light-29393822/ |
 | animal-09.webp | Beren Atalay Yıldırım | https://www.pexels.com/photo/orange-and-white-tabby-cat-5005240/ |
 | animal-10.webp | Christy Rice | https://www.pexels.com/photo/cat-lying-on-a-couch-15265098/ |
+
+`hero-cat.webp` on the home page is animal-07 with the wall behind the cat changed to the page's flat color, so the photo and the page join without an edge. The cat was not changed apart from its lighting.

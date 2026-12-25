@@ -254,6 +254,7 @@ details.ask > div { padding: 0 48px 26px 0; max-width: 68ch; }
 .hero .link { color: var(--green); }
 .hero-photo { position: relative; margin-left: calc(-1 * var(--edge)); height: 440px; }
 .hero-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; }
+@media (min-width: 600px) and (max-width: 899px) { .hero-photo { height: 620px; } .hero-photo img { object-position: 50% 46%; } }
 @media (min-width: 900px) {
   .hero .wrap { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); max-width: none; padding-left: max(var(--edge), calc((100vw - var(--wide)) / 2)); }
   .hero-text { align-self: center; padding-block: 56px; padding-right: 32px; }

@@ -37,7 +37,7 @@ export default async function Home() {
             </div>
           </div>
           <div className="hero-photo">
-            <Image src="/pets/animal-07.webp" alt={star ? star.photo_alt : 'A ginger cat against a rose wall'} fill priority sizes="(min-width: 900px) 48vw, 100vw" />
+            <Image src="/pets/hero-cat.webp" alt={star ? `${star.name}, a ginger cat, looking down to one side` : 'A ginger cat looking down to one side'} fill priority sizes="(min-width: 900px) 48vw, 100vw" />
             <Tag3D fee={star ? rm(star.fee_sen) : rm(28_000)} name={star?.name ?? 'Your pet'} covered={!!star?.cover_sen} />
           </div>
         </div>

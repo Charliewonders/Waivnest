@@ -71,7 +71,7 @@ Open http://localhost:3000. To open the fund desk, create an account on the site
 | `npm run test:e2e` | Opens the running site in a browser: every page in light and dark for accessibility, layout from 320 to 1440 pixels, dead links, then a donor, a rescuer, an adopter and the fund desk, then attacks from outside |
 | `npm run lint` and `npm run typecheck` | Code checks |
 
-`npm test` clears the tables of the database it uses, so give it one of its own: `DATABASE_URL=postgres://localhost/waivnest_test`. The browser checks need the address of a Chromium program in `CHROMIUM`.
+`npm test` clears the tables of the database it uses, so give it one of its own, such as `DATABASE_URL=postgres://localhost/waivnest_test`. It refuses a database without "test" in its name. The browser checks need the address of a Chromium program in `CHROMIUM`.
 
 ## What is in here
 
