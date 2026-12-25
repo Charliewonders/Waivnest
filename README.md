@@ -1,0 +1,82 @@
+<p><img src="app/public/brand/waivnest-wordmark.svg" alt="Waivnest" width="220"></p>
+
+**Waivnest pays a shelter pet's adoption fee, and only when the pet goes home.**
+
+[Open the site](https://waivnest.vercel.app) · [How it is built](docs/HOW-IT-IS-BUILT.md) · [Notebook](notebook/waivnest.ipynb) · [Payments](docs/PAYMENTS.md) · [Security](docs/SECURITY.md)
+
+![The home page: a ginger cat beside the words Pay a shelter pet's adoption fee, with a price tag hanging in front](docs/screenshots/1-home.png)
+
+A donor gives to a fund. The fund promises to pay the fee of a pet that is likely to be left waiting. When the pet is adopted, the rescuer is paid. If nobody adopts it in 30 days, the promise ends and the same money covers another pet.
+
+Some promises are never called on, so a fund can safely cover more pets than it has cash for. How many more depends on each pet's chance of a home within 30 days. That is what the model predicts.
+
+Made for the [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/petfinder-ai-fur-good) competition. It is not run by PetFinder.my.
+
+## Try it in two minutes
+
+1. Open [a pet](https://waivnest.vercel.app/pets/miso) and press **Cover Miso's fee**.
+2. Press **Continue to payment**, then pay in test money. No card is asked for.
+3. On the receipt, press **Miso is adopted** to see the rescuer paid, or **30 days pass** to see the money move on.
+4. Open the [ledger](https://waivnest.vercel.app/ledger) and press **Check every line**.
+5. Enter a pet of your own on [Estimate a pet's wait](https://waivnest.vercel.app/estimate).
+
+| | |
+|---|---|
+| ![Pet page](docs/screenshots/2-pet.png) | ![Receipt after the adoption](docs/screenshots/3-receipt.png) |
+| ![How far the fund can stretch](docs/screenshots/4-fund.png) | ![Ledger with every line checked](docs/screenshots/5-ledger.png) |
+
+## What is real today
+
+| | |
+|---|---|
+| Working | Gifts, covers, adoptions confirmed by both sides, payouts, refunds, receipts, ledger, rescuer accounts, listings with photos, fund desk, estimates |
+| Test only | The pets are made-up examples and the money is test money |
+| Ready, not switched on | Stripe payments. They need a Stripe account owned by the organisation that holds the fund. See [Payments](docs/PAYMENTS.md) |
+| Not done yet | The model is trained on practice data that we generated, so its scores say nothing about real pets. Running the [notebook](notebook/README.md) on Kaggle with the competition data replaces it |
+| Not included | Email or text messages, automatic bank transfers to rescuers |
+
+## Run it on your computer
+
+You need Node.js 22 or later and Postgres 15 or later.
+
+```bash
+git clone https://github.com/Charliewonders/Waivnest.git
+cd Waivnest/app
+npm ci
+cp .env.example .env.local
+createdb waivnest
+```
+
+Open `.env.local`, set `DATABASE_URL` to your database and `APP_SECRET` to the output of `openssl rand -base64 32`. Then:
+
+```bash
+export $(grep -E '^DATABASE_URL=' .env.local)
+npm run db:migrate
+npm run db:seed
+npm run build
+npm start
+```
+
+Open http://localhost:3000. To open the fund desk, create an account on the site, then run `npm run admin -- you@example.com` and go to `/admin`.
+
+## Check it
+
+| Command, in `app` | What it does |
+|---|---|
+| `npm test` | Money rules, payments, and the match between the notebook and the website, on a real Postgres |
+| `npm run test:e2e` | Opens the running site in a browser: every page in light and dark for accessibility, layout from 320 to 1440 pixels, dead links, then a donor, a rescuer, an adopter and the fund desk, then attacks from outside |
+| `npm run lint` and `npm run typecheck` | Code checks |
+
+`npm test` clears the tables of the database it uses, so give it one of its own: `DATABASE_URL=postgres://localhost/waivnest_test`. The browser checks need the address of a Chromium program in `CHROMIUM`.
+
+## What is in here
+
+```
+app/        the website: pages, fund, payments, database, tests
+notebook/   the model, from raw listings to the file the website reads
+docs/       how it is built, payments, security, writeup, demo script, photos
+```
+
+## Licence and credit
+
+Code: [MIT](LICENSE). Documents: [CC BY 4.0](docs/LICENSE.md). Photos: [Pexels](docs/PHOTOS.md). Typeface: Schibsted Grotesk, SIL Open Font License. Competition data: PetFinder.my. None of it is in this repository.

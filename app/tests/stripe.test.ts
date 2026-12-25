@@ -81,15 +81,24 @@ describe('Stripe', () => {
     await expect(send(event('checkout.session.completed', { ...g.session, amount_total: 1 }))).rejects.toThrow();
     expect(await status(g.id)).toBe('pending');
   });
+  it('takes a gift back out of the fund when the donor\u2019s bank reverses it', async () => {
+    const g = await start();
+    await send(event('checkout.session.completed', g.session));
+    await send(event('charge.dispute.funds_withdrawn', { object: 'dispute', amount: 15000, payment_intent: `pi_${g.id}` }));
+    expect(await status(g.id)).toBe('refunded');
+    expect((await database.db()`select balance_sen::int as b from waivnest.ledger order by seq desc limit 1`)[0]!.b).toBe(0);
+  });
   it('handles slow bank payments, failures and refunds', async () => {
     const slow = await start();
     await send(event('checkout.session.completed', { ...slow.session, payment_status: 'unpaid' }));
     await send(event('checkout.session.async_payment_succeeded', slow.session));
     expect(await status(slow.id)).toBe('received');
+    await send(event('charge.refunded', { object: 'charge', refunded: false, amount_refunded: 4000, payment_intent: `pi_${slow.id}` }));
+    expect(await status(slow.id)).toBe('received');
     const failed = await start();
     await send(event('checkout.session.async_payment_failed', failed.session));
     expect(await status(failed.id)).toBe('failed');
-    await send(event('charge.refunded', { object: 'charge', refunded: true, payment_intent: `pi_${slow.id}` }));
+    await send(event('charge.refunded', { object: 'charge', refunded: true, amount_refunded: 15000, payment_intent: `pi_${slow.id}` }));
     expect(await status(slow.id)).toBe('refunded');
     expect((await database.db()`select balance_sen::int as b from waivnest.ledger order by seq desc limit 1`)[0]!.b).toBe(0);
   });

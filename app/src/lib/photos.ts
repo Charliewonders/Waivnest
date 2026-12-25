@@ -11,7 +11,9 @@ export async function savePhoto(file: File, ownerId: string): Promise<string> {
   if (file.size > 4_000_000) throw new Problem('This photo is over 4 MB. Choose a smaller one.');
   let out: { data: Buffer; info: { width: number; height: number } };
   try {
-    out = await sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 50_000_000, failOn: 'error', animated: false })
+    const picture = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 50_000_000, failOn: 'error', animated: false });
+    if (!['jpeg', 'png', 'webp'].includes((await picture.metadata()).format ?? '')) throw new Error('wrong kind of file');
+    out = await picture
       .rotate().resize(1200, 1500, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer({ resolveWithObject: true });
   } catch {
     throw new Problem('This file could not be read as a photo. Choose a JPG, PNG or WebP.');

@@ -28,8 +28,8 @@ function face(lines: [string, number][], background: string, ink: string): Canva
   return t;
 }
 
-export function hangTag(canvas: HTMLCanvasElement, box: HTMLElement, opts: { fee: string; name: string; back: boolean }) {
-  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
+export function hangTag(canvas: HTMLCanvasElement, box: HTMLElement, opts: { fee: string; name: string; back: boolean; still: boolean }) {
+  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power', preserveDrawingBuffer: opts.still });
   const scene = new Scene();
   const camera = new PerspectiveCamera(28, 1, 0.1, 50);
   const mist = new PMREMGenerator(renderer);
@@ -71,11 +71,18 @@ export function hangTag(canvas: HTMLCanvasElement, box: HTMLElement, opts: { fee
     camera.aspect = w / h;
     camera.position.z = 12.6;
     camera.updateProjectionMatrix();
+    if (opts.still) paint();
   };
-  size();
 
-  let swing = 0.3, swingV = 0, spin = (opts.back ? Math.PI : 0) - 0.9, spinV = 0, target = opts.back ? Math.PI : 0, tilt = 0;
+  let swing = opts.still ? 0 : 0.18, swingV = 0, spin = (opts.back ? Math.PI : 0) - (opts.still ? 0 : 0.9), spinV = 0, target = opts.back ? Math.PI : 0, tilt = 0;
   let last = performance.now(), px = 0, frame = 0, visible = true;
+  function paint() {
+    pivot.rotation.z = swing; pivot.rotation.x = swing * 0.12;
+    disc.rotation.y = spin; disc.rotation.z = -swing * 0.25;
+    renderer.render(scene, camera);
+  }
+  size();
+  if (opts.still) requestAnimationFrame(() => requestAnimationFrame(paint));
   const move = (e: PointerEvent) => {
     const r = box.getBoundingClientRect();
     const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height * 0.6);
@@ -91,22 +98,20 @@ export function hangTag(canvas: HTMLCanvasElement, box: HTMLElement, opts: { fee
     // A damped pendulum for the swing and a soft spring for the turn.
     swingV += (-9 * Math.sin(swing) - 0.55 * swingV) * dt; swing += swingV * dt;
     spinV += (16 * (target + tilt - spin) - 2.6 * spinV) * dt; spin += spinV * dt;
-    pivot.rotation.z = swing; pivot.rotation.x = swing * 0.12;
-    disc.rotation.y = spin; disc.rotation.z = -swing * 0.25;
-    renderer.render(scene, camera);
+    paint();
     if (visible) frame = requestAnimationFrame(draw);
   };
-  const wake = () => { if (!frame && visible) { last = performance.now(); frame = requestAnimationFrame(draw); } };
+  const wake = () => { if (!frame && visible && !opts.still) { last = performance.now(); frame = requestAnimationFrame(draw); } };
   const watch = new IntersectionObserver(([e]) => { visible = !!e?.isIntersecting && !document.hidden; wake(); });
   watch.observe(box);
   const hidden = () => { visible = !document.hidden; wake(); };
-  addEventListener('pointermove', move, { passive: true });
+  if (!opts.still) addEventListener('pointermove', move, { passive: true });
   addEventListener('resize', size);
   document.addEventListener('visibilitychange', hidden);
   wake();
 
   return {
-    turn(side: boolean) { target += side === (Math.round(target / Math.PI) % 2 !== 0) ? 0 : Math.PI; spinV += 5; swingV += 0.5; wake(); },
+    turn(side: boolean) { target += side === (Math.round(target / Math.PI) % 2 !== 0) ? 0 : Math.PI; if (opts.still) { spin = target; paint(); return; } spinV += 5; swingV += 0.5; wake(); },
     stop() {
       visible = false; cancelAnimationFrame(frame); watch.disconnect();
       removeEventListener('pointermove', move); removeEventListener('resize', size); document.removeEventListener('visibilitychange', hidden);

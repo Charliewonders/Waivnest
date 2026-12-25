@@ -81,7 +81,9 @@ create table gifts (
   created_at timestamptz not null default now(),
   received_at timestamptz,
   refunded_at timestamptz,
-  used_sen int not null default 0 check (used_sen >= 0 and used_sen <= amount_sen)
+  used_sen int not null default 0 check (used_sen >= 0),
+  refunded_sen int not null default 0 check (refunded_sen >= 0),
+  check (used_sen + refunded_sen <= amount_sen)
 );
 create index gifts_open on gifts (received_at) where status = 'received';
 

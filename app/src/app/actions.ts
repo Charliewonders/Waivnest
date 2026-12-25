@@ -11,7 +11,7 @@ import { improvements, percent, type Change } from '@/lib/model';
 import { openCheckout } from '@/lib/payments';
 import { savePhoto } from '@/lib/photos';
 import { facts, ownPet, score } from '@/lib/pets';
-import { apply, cancelPayout, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, playEnding, Problem, receiveGift, recordPayout, releaseHome } from '@/lib/service';
+import { apply, approve, cancelPayout, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, playEnding, Problem, receiveGift, recordPayout, releaseHome, turnDown } from '@/lib/service';
 import { token } from '@/lib/tokens';
 import { z } from 'zod';
 
@@ -100,7 +100,7 @@ export async function signInAction(_: FormState, data: FormData): Promise<FormSt
   if (!form.ok) return form.state;
   const done = await attempt(async () => {
     await limit('sign-in', 10, 900);
-    await limit('sign-in-account', 10, 900, form.value.email);
+    await limit('sign-in-account', 30, 900, form.value.email);
     await signIn(form.value.email, form.value.password);
   });
   if (!done.ok) return { problem: done.problem, values: { email: form.value.email } };
@@ -189,10 +189,8 @@ export async function adminAction(_: FormState, data: FormData): Promise<FormSta
   const step = String(data.get('step'));
   const done = await attempt(async () => {
     const id = uuid(data.get('id'));
-    if (step === 'approve' || step === 'reject') {
-      await db()`update waivnest.pets set review = ${step === 'approve' ? 'approved' : 'rejected'} where id = ${id}`;
-      return step === 'approve' ? 'Listing approved.' : 'Listing turned down.';
-    }
+    if (step === 'approve') { await approve(id); return 'Listing approved.'; }
+    if (step === 'reject') { await turnDown(id); return 'Listing turned down.'; }
     if (step === 'pay') {
       const reference = String(data.get('reference') ?? '').trim();
       if (!/^[\w ./-]{3,60}$/.test(reference)) throw new Problem('Enter the bank reference for this transfer, 3 to 60 characters.');

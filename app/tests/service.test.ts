@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '@/lib/db';
 import { FIRST_HASH, lineText, type LedgerLine } from '@/lib/ledger';
+import { listPets, petBySlug } from '@/lib/pets';
 import * as s from '@/lib/service';
 
 const sql = db();
@@ -46,7 +47,7 @@ async function sound() {
     expect(l.balance_sen).toBe(sum);
     prev = l.hash;
   }
-  const [free] = await sql`select coalesce(sum(amount_sen - used_sen), 0)::int as n from waivnest.gifts where status = 'received'`;
+  const [free] = await sql`select coalesce(sum(amount_sen - used_sen - refunded_sen), 0)::int as n from waivnest.gifts where status = 'received'`;
   expect(free!.n).toBe(sum);
   const [gap] = await sql`select count(*)::int as n from waivnest.payouts o where o.status = 'paid' and o.amount_sen <> (select sum(amount_sen) from waivnest.gift_uses u where u.payout_id = o.id)`;
   expect(gap!.n).toBe(0);
@@ -115,10 +116,25 @@ describe('payments cannot be bent', () => {
     const pet = await addPet({ fee_sen: 10000 });
     const g = await gift(25000, pet);
     await adopt(pet);
-    await s.refundGift(g.id); await s.refundGift(g.id);
+    await s.refundGift(g.id, 5000); await s.refundGift(g.id, 5000); await s.refundGift(g.id, 15000); await s.refundGift(g.id, 15000);
     const lines = await ledger();
-    expect(lines.filter((l) => l.kind === 'refund').map((l) => l.amount_sen)).toEqual([15000]);
+    expect(lines.filter((l) => l.kind === 'refund').map((l) => l.amount_sen)).toEqual([5000, 10000]);
     expect(lines.at(-1)!.balance_sen).toBe(0);
+    await sound();
+  });
+  it('ends the cover when a listing is turned down, and no adoption can be paid from it', async () => {
+    const pet = await addPet();
+    await gift(28000, pet);
+    const link = await s.apply({ petId: pet, name: 'An adopter', contact: '0123456', home: 'flat', message: '' });
+    const [a] = await sql<{ id: string }[]>`select id from waivnest.applications where token = ${link}`;
+    await s.chooseHome(rescuer, a!.id);
+    await s.turnDown(pet);
+    expect(await open()).toHaveLength(0);
+    await expect(s.confirmAsAdopter(link)).rejects.toThrow(s.Problem);
+    await expect(s.apply({ petId: pet, name: 'Another', contact: '0123456', home: 'flat', message: '' })).rejects.toThrow(s.Problem);
+    const next = await addPet({ owner_id: other });
+    await s.approve(next);
+    expect((await open()).map((c) => c.pet_id)).toEqual([next]);
     await sound();
   });
   it('stays correct when many things happen at once', async () => {
@@ -168,5 +184,36 @@ describe('people can only do what is theirs to do', () => {
   it('test and real gifts cannot share a database', async () => {
     await sql`insert into waivnest.settings values ('mode', 'live')`;
     await expect(gift(5000)).rejects.toThrow(s.Problem);
+  });
+});
+
+describe('estimates', () => {
+  it('replaces placeholder or old estimates before anyone sees them', async () => {
+    const id = await addPet({ p30: 0.5, p100: 0.25, model_version: 'none' });
+    await s.freshen();
+    const [p] = await sql<{ model_version: string; p30: number }[]>`select model_version, p30 from waivnest.pets where id = ${id}`;
+    expect(p!.model_version).not.toBe('none');
+    expect(p!.p30).not.toBe(0.5);
+  });
+});
+
+describe('finding pets', () => {
+  it('lists all, matches every word, and treats wildcards as plain text', async () => {
+    await addPet({ name: 'Miso', area: 'Ipoh', story: 'Likes slow walks.' });
+    await addPet({ name: 'Raja', species: 'cat', area: 'Ipoh' });
+    await addPet({ name: 'Hidden', review: 'waiting' });
+    const names = async (f = {}) => (await listPets(f)).map((p) => p.name).sort();
+    expect(await names()).toEqual(['Miso', 'Raja']);
+    expect(await names({ q: 'cats' })).toEqual(['Raja']);
+    expect(await names({ q: 'dog ipoh walks' })).toEqual(['Miso']);
+    expect(await names({ q: '%' })).toEqual([]);
+    expect(await names({ species: 'dog', cover: 'needed', sort: 'fee' })).toEqual(['Miso']);
+  });
+  it('hides a listing that was turned down', async () => {
+    const id = await addPet();
+    const [p] = await sql<{ slug: string }[]>`select slug from waivnest.pets where id = ${id}`;
+    expect(await petBySlug(p!.slug)).not.toBeNull();
+    await s.turnDown(id);
+    expect(await petBySlug(p!.slug)).toBeNull();
   });
 });

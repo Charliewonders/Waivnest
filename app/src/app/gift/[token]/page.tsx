@@ -17,11 +17,11 @@ import { giftRef } from '@/lib/service';
 export const metadata: Metadata = { title: 'Your gift', robots: { index: false } };
 
 interface Gift {
-  id: string; amount_sen: number; used_sen: number; status: string; provider: string; provider_ref: string | null; donor_name: string; received_at: Date | null; created_at: Date; live: boolean;
+  id: string; amount_sen: number; used_sen: number; refunded_sen: number; status: string; provider: string; provider_ref: string | null; donor_name: string; received_at: Date | null; created_at: Date; live: boolean;
   pet_id: string | null; name: string | null; slug: string | null; pet_status: string | null; sample: boolean | null; cover_until: Date | null;
 }
 const load = (token: string) => db()<Gift[]>`
-  select g.id, g.amount_sen, g.used_sen, g.status, g.provider, g.provider_ref, g.donor_name, g.received_at, g.created_at, g.live, g.pet_id, p.name, p.slug, p.status as pet_status, p.sample, c.expires_at as cover_until
+  select g.id, g.amount_sen, g.used_sen, g.refunded_sen, g.status, g.provider, g.provider_ref, g.donor_name, g.received_at, g.created_at, g.live, g.pet_id, p.name, p.slug, p.status as pet_status, p.sample, c.expires_at as cover_until
   from waivnest.gifts g left join waivnest.pets p on p.id = g.pet_id left join waivnest.covers c on c.pet_id = p.id and c.status = 'open' where g.token = ${token}`;
 
 export default async function GiftPage({ params }: PageProps<'/gift/[token]'>) {
@@ -44,11 +44,11 @@ export default async function GiftPage({ params }: PageProps<'/gift/[token]'>) {
   }
   const uses = await db()<{ amount_sen: number; name: string; slug: string; paid_at: Date }[]>`
     select u.amount_sen, p.name, p.slug, o.paid_at from waivnest.gift_uses u join waivnest.payouts o on o.id = u.payout_id join waivnest.pets p on p.id = o.pet_id where u.gift_id = ${g.id} order by o.paid_at`;
-  const left = g.amount_sen - g.used_sen;
+  const left = g.amount_sen - g.used_sen - g.refunded_sen;
   const covered = !!g.cover_until;
   const own = uses.find((u) => u.slug === g.slug);
   const stage = uses.length ? 4 : covered || (!g.pet_id && left > 0) ? 2 : 1;
-  const title = g.status === 'refunded' ? `${rm(left)} was returned to you`
+  const title = g.status === 'refunded' ? `${rm(g.refunded_sen)} was returned to you`
     : uses.length ? (left > 0 ? `Your gift paid ${rm(g.used_sen)} so far` : `Your gift helped ${uses.map((u) => u.name).join(' and ')} go home`)
     : covered ? `${g.name}’s fee is covered` : `Your ${rm(g.amount_sen)} is in the fund`;
   return (
@@ -93,6 +93,7 @@ export default async function GiftPage({ params }: PageProps<'/gift/[token]'>) {
           <dt>To</dt><dd>{g.live ? env.fundHolder : 'Test fund, no real money'}</dd>
           <dt>Amount</dt><dd>{rm(g.amount_sen)}</dd>
           <dt>Received</dt><dd>{day(g.received_at!)}</dd>
+          {g.refunded_sen > 0 && <><dt>Returned</dt><dd>{rm(g.refunded_sen)}</dd></>}
         </dl>
         <p className="no-print" style={{ marginTop: 24 }}><Link className="link" href="/ledger">Find it in the ledger <Icon name="arrow" size={20} /></Link></p>
       </section>

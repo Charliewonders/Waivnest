@@ -68,6 +68,12 @@ export async function checkPending(giftId: string, sessionId: string): Promise<v
   if (session.metadata?.gift === giftId) await apply(session);
 }
 
+async function giftOf(intent: string | { id: string } | null): Promise<{ id: string; amount_sen: number } | undefined> {
+  const id = typeof intent === 'string' ? intent : intent?.id;
+  if (!id) return undefined;
+  return (await db()<{ id: string; amount_sen: number }[]>`select id, amount_sen from waivnest.gifts where payment_intent = ${id}`)[0];
+}
+
 /** Handles one signed message from Stripe. Each message is acted on once. */
 export async function handleWebhook(body: string, signature: string): Promise<void> {
   const event = stripe().webhooks.constructEvent(body, signature, env.stripeWebhookSecret);
@@ -84,12 +90,14 @@ export async function handleWebhook(body: string, signature: string): Promise<vo
       if (event.data.object.metadata?.gift) await failGift(event.data.object.metadata.gift);
       break;
     case 'charge.refunded': {
-      const intent = event.data.object.payment_intent;
-      const id = typeof intent === 'string' ? intent : intent?.id;
-      if (id && event.data.object.refunded) {
-        const [gift] = await db()<{ id: string }[]>`select id from waivnest.gifts where payment_intent = ${id}`;
-        if (gift) await refundGift(gift.id);
-      }
+      const gift = await giftOf(event.data.object.payment_intent);
+      if (gift) await refundGift(gift.id, event.data.object.amount_refunded);
+      break;
+    }
+    // The donor's bank has taken the money back.
+    case 'charge.dispute.funds_withdrawn': {
+      const gift = await giftOf(event.data.object.payment_intent);
+      if (gift) await refundGift(gift.id, gift.amount_sen);
       break;
     }
   }

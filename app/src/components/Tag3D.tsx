@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 /**
  * The signature object: a price tag that turns into a name tag. It hangs from
  * the top of the page, swings with the pointer, and turns over when pressed.
- * Without WebGL, or with reduced motion, a flat tag does the same job.
+ * With reduced motion it hangs still. Without WebGL a flat tag does the same job.
  */
 export function Tag3D({ fee, name, covered }: { fee: string; name: string; covered: boolean }) {
   const box = useRef<HTMLDivElement>(null);
@@ -16,7 +16,7 @@ export function Tag3D({ fee, name, covered }: { fee: string; name: string; cover
   const first = useRef(covered);
 
   useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let stop = () => {};
     let gone = false;
     const start = async () => {
@@ -24,7 +24,7 @@ export function Tag3D({ fee, name, covered }: { fee: string; name: string; cover
         const { hangTag } = await import('./tag-scene');
         if (gone || !canvas.current || !box.current) return;
         await document.fonts.ready;
-        const scene = hangTag(canvas.current, box.current, { fee, name, back: first.current });
+        const scene = hangTag(canvas.current, box.current, { fee, name, back: first.current, still });
         turn.current = scene.turn; stop = scene.stop; setReady(true);
       } catch { /* the flat tag stays */ }
     };
@@ -34,7 +34,7 @@ export function Tag3D({ fee, name, covered }: { fee: string; name: string; cover
 
   return (
     <div className="tag3d" ref={box}>
-      {!ready && <div className="flat-tag" aria-hidden="true"><span className={back ? 'tag covered' : 'tag need'} style={back ? undefined : { background: '#fff' }}>{back ? <>{name}<br />goes home</> : <>{fee}<br />to adopt</>}</span></div>}
+      {!ready && <div className={back ? 'flat-tag back' : 'flat-tag'} aria-hidden="true"><span>{back ? name : fee}</span><small>{back ? 'goes home' : 'to adopt'}</small></div>}
       <canvas ref={canvas} aria-hidden="true" style={{ opacity: ready ? 1 : 0 }} />
       <button type="button" onClick={() => { setBack(!back); turn.current(!back); }} aria-label={back ? `The tag reads ${name} goes home. Turn it over` : `The tag reads ${fee} to adopt. Turn it over`} />
     </div>

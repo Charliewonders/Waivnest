@@ -4,6 +4,7 @@
    Rose means a fee is still needed. Green means it is covered. */
 :root {
   --page: #ffffff;
+  --raised: #ffffff;
   --field: #f3f6f3;
   --rose: #e8c6b4;
   --rose-line: #d9ae98;
@@ -29,6 +30,7 @@
 }
 :root[data-theme='dark'] {
   --page: #08160f;
+  --raised: #14291e;
   --field: #0f2118;
   --ink: #ecf3ee;
   --muted: #a5b6ab;
@@ -41,6 +43,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --page: #08160f;
+  --raised: #14291e;
     --field: #0f2118;
     --ink: #ecf3ee;
     --muted: #a5b6ab;
@@ -158,7 +161,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 .cookie { position: fixed; left: 20px; bottom: 20px; z-index: 26; max-width: min(420px, calc(100vw - 112px)); background: var(--page); border: 1.5px solid var(--ink); border-radius: var(--control); padding: 14px 16px; display: flex; gap: 16px; align-items: center; font-size: var(--s); }
 
 /* Dialogs */
-.dialog { border: 0; border-radius: var(--surface); padding: 32px; width: min(520px, calc(100vw - 40px)); background: var(--page); color: var(--ink); }
+.dialog { border: 0; border-radius: var(--surface); padding: 32px; width: min(520px, calc(100vw - 40px)); background: var(--raised); color: var(--ink); }
 .dialog::backdrop { background: rgb(8 22 15 / 0.6); }
 .dialog .actions { margin-top: 28px; }
 .search-dialog { width: min(680px, calc(100vw - 32px)); padding: 20px; margin-top: 10vh; }
@@ -230,7 +233,9 @@ a.row:hover { background: var(--field); padding-inline: 14px; }
 .panel { background: var(--field); border-radius: var(--surface); padding: clamp(24px, 3vw, 40px); }
 .empty { padding: 40px 0; border-block: 1px solid var(--line); }
 .filters { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin: 32px 0 40px; }
-.filters .control { flex: 1 1 170px; max-width: 280px; }
+.filters .control { flex: 1 1 170px; }
+@media (min-width: 640px) { .filters .control { max-width: 280px; } }
+input[type=search]::-webkit-search-cancel-button { display: none; }
 
 details.ask { border-bottom: 1px solid var(--line); }
 details.ask summary { display: flex; justify-content: space-between; gap: 24px; align-items: center; padding: 22px 0; font-weight: 700; font-size: var(--l); letter-spacing: -0.015em; cursor: pointer; list-style: none; line-height: 1.25; }
@@ -257,11 +262,13 @@ details.ask > div { padding: 0 48px 26px 0; max-width: 68ch; }
 }
 .tag3d { position: absolute; z-index: 3; width: 420px; height: 380px; top: -20px; right: -100px; pointer-events: none; }
 .tag3d canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
-.tag3d button { position: absolute; left: 50%; top: 47%; height: 40%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; pointer-events: auto; }
-@media (min-width: 900px) { .tag3d { width: 760px; height: 600px; left: -400px; right: auto; top: 0; } }
-.flat-tag { position: absolute; inset: 0; display: grid; justify-items: center; align-content: start; }
-.flat-tag::before { content: ''; width: 2px; height: 44%; background: var(--green); }
-.flat-tag > span { height: 40%; aspect-ratio: 1; border-radius: 50%; display: grid; place-content: center; text-align: center; font-weight: 800; font-size: var(--l); line-height: 1.05; }
+.flat-tag { position: absolute; left: 50%; top: 37.5%; height: 34.5%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; background: #fffaf6; color: var(--green); outline: 5px solid #a9a49c; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 800; font-size: var(--xl); line-height: 1; letter-spacing: -0.03em; }
+.flat-tag::before { content: ''; position: absolute; bottom: 100%; left: calc(50% - 1.5px); width: 3px; height: 130%; background: var(--green); }
+.flat-tag small { font-size: var(--m); letter-spacing: -0.02em; }
+.flat-tag.back { background: var(--green); color: var(--rose); }
+.tag3d button { position: absolute; left: 50%; top: 35.5%; height: 38.5%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; pointer-events: auto; }
+@media (min-width: 900px) { .tag3d { width: 590px; height: 460px; left: -285px; right: auto; top: 0; } .hero h1 { max-width: 7.8em; } .hero-photo img { object-position: 36% 32%; } }
+@media (min-width: 1440px) { .tag3d { width: 760px; height: 600px; left: -330px; } .hero h1 { max-width: none; } .hero-photo img { object-position: 50% 32%; } }
 
 .path-steps { display: grid; gap: 28px; margin-top: 48px; }
 .path-steps li { position: relative; padding-left: 60px; }

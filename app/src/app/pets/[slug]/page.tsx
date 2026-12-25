@@ -10,8 +10,12 @@ import { env } from '@/lib/env';
 import { rm } from '@/lib/money';
 import { percent } from '@/lib/model';
 import { petBySlug } from '@/lib/pets';
+import { freshen } from '@/lib/service';
 
-const load = cache(petBySlug);
+const load = cache(async (slug: string) => {
+  await freshen().catch(console.error);
+  return petBySlug(slug);
+});
 
 export async function generateMetadata({ params }: PageProps<'/pets/[slug]'>): Promise<Metadata> {
   const pet = await load((await params).slug);

@@ -1,0 +1,44 @@
+# How it is built
+
+One Next.js app and one Postgres database. No other service is needed for the test site.
+
+```mermaid
+flowchart LR
+  D[Donor] --> S[Website]
+  R[Rescuer] --> S
+  A[Adopter] --> S
+  S --> P[(Postgres)]
+  D --> C[Stripe page of the fund holder]
+  C -- signed message --> S
+  N[Kaggle notebook] -- model.json --> S
+```
+
+| Part | Where |
+|---|---|
+| Pages | `app/src/app` |
+| Money, covers, adoptions, payouts | `app/src/lib/service.ts` |
+| How much the fund may promise | `app/src/lib/fund.ts` |
+| Predictions | `app/src/lib/model.ts` with `model.json` from the notebook |
+| Payments | `app/src/lib/payments.ts` |
+| Public ledger | `app/src/lib/ledger.ts` |
+| Database | `app/db/migrations/001_init.sql` |
+
+## The life of a gift
+
+1. **Gift.** A gift counts only after Stripe's signed message, or in the test checkout after the button. The amount and currency must match what was asked for. The same message twice changes nothing.
+2. **Cover.** The fund opens covers for the pets that donors chose, then for those most likely to still be waiting after 100 days. A cover lasts 30 days and is worth the fee, up to RM 350. One rescuer can have three at a time.
+3. **Adoption.** The rescuer chooses a home. Then the rescuer and the adopter both confirm.
+4. **Payout.** The fee is paid from the gifts, those for that pet first, then the oldest. With real money there is a 14-day wait first. The donor's receipt shows which adoption the gift paid for.
+5. **No adoption.** The cover ends and the money covers another pet. If a home has been chosen but not confirmed, the cover gets 14 more days, once.
+
+Every change to money runs inside one database transaction with one lock, so two people can never spend the same ringgit.
+
+## How much the fund may promise
+
+Each cover has a chance of being used. From all of them the fund works out every total it might have to pay and how likely each one is. A new cover opens only if the cash held would be enough 99 times in 100, after two safety margins: every chance is raised by a tenth, and one month in five is treated as unusually busy. It never promises more than twice what it holds.
+
+With real payments on, the fund promises no more than it holds until the model has been trained on real PetFinder.my listings. The code enforces this in `app/src/lib/env.ts`.
+
+## The public ledger
+
+Each line holds a SHA-256 hash of itself and the line before it. The database refuses to change or delete a line. The [ledger page](https://waivnest.vercel.app/ledger) recalculates every line in the visitor's own browser. This shows that lines were not altered one by one. It does not stop somebody with full control of the database from replacing the whole ledger, so save the last hash if you want to check later.

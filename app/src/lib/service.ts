@@ -11,6 +11,9 @@ import { token } from './tokens';
 /** A problem the person can understand and act on. Its message is shown as written. */
 export class Problem extends Error {}
 
+/** With real money on, a listing can be used only after it has been checked. */
+const visible = (sql: Tx | ReturnType<typeof db>) => (env.live ? sql`review = 'approved' and not sample` : sql`review <> 'rejected'`);
+
 interface OpenCover {
   id: string;
   pet_id: string;
@@ -58,7 +61,7 @@ export async function syncFund(tx: Tx): Promise<void> {
     )
     select p.id, p.code, p.owner_id, p.fee_sen, p.p30, p.p100, (
       select min(g.received_at) from waivnest.gifts g
-      where g.pet_id = p.id and g.status = 'received' and g.used_sen < g.amount_sen
+      where g.pet_id = p.id and g.status = 'received' and g.used_sen + g.refunded_sen < g.amount_sen
         and (e.at is null or g.received_at > e.at)
     ) as named_at
     from waivnest.pets p left join last_end e on e.pet_id = p.id
@@ -66,7 +69,7 @@ export async function syncFund(tx: Tx): Promise<void> {
       and (p.review = 'approved' or (${!env.live} and p.review = 'waiting'))
       and not exists (select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'open')
       and (e.at is null or e.at < now() - make_interval(days => ${RULES.coverDays}) or exists (
-        select 1 from waivnest.gifts g where g.pet_id = p.id and g.status = 'received' and g.used_sen < g.amount_sen and g.received_at > e.at))`;
+        select 1 from waivnest.gifts g where g.pet_id = p.id and g.status = 'received' and g.used_sen + g.refunded_sen < g.amount_sen and g.received_at > e.at))`;
 
   const candidates: Candidate[] = pets.map((p) => ({
     id: p.id,
@@ -101,7 +104,7 @@ export async function createGift(input: { amountSen: number; petId: string | nul
   return withFund(async (tx) => {
     await checkMode(tx);
     if (input.petId) {
-      const [pet] = await tx`select 1 from waivnest.pets where id = ${input.petId} and status in ('listed', 'chosen') and review <> 'rejected'`;
+      const [pet] = await tx`select 1 from waivnest.pets where id = ${input.petId} and status in ('listed', 'chosen') and ${visible(tx)}`;
       if (!pet) throw new Problem('This pet is no longer looking for a home. Your gift can go to the next pet instead.');
     }
     const [gift] = await tx<{ id: string; token: string }[]>`
@@ -134,16 +137,22 @@ export async function failGift(id: string): Promise<void> {
   await db()`update waivnest.gifts set status = 'failed' where id = ${id} and status = 'pending'`;
 }
 
-/** Books a refund that has already been made. Only money that has not paid a fee can go back. */
-export async function refundGift(id: string): Promise<void> {
+/**
+ * Books money that has gone back to a donor. `totalSen` is everything returned
+ * so far, so the same message can arrive twice. Only money that has not paid a
+ * fee can leave the ledger; the fund holder makes good anything beyond that.
+ */
+export async function refundGift(id: string, totalSen: number): Promise<void> {
   await withFund(async (tx) => {
-    const [gift] = await tx<{ amount_sen: number; used_sen: number; status: string }[]>`
-      select amount_sen, used_sen, status from waivnest.gifts where id = ${id} for update`;
+    const [gift] = await tx<{ amount_sen: number; used_sen: number; refunded_sen: number; status: string }[]>`
+      select amount_sen, used_sen, refunded_sen, status from waivnest.gifts where id = ${id} for update`;
     if (!gift || gift.status !== 'received') return;
-    const left = gift.amount_sen - gift.used_sen;
-    if (left > (await balance(tx))) throw new Error(`gift ${id}: refund is larger than the balance`);
-    await tx`update waivnest.gifts set status = 'refunded', refunded_at = now() where id = ${id}`;
-    await write(tx, { kind: 'refund', amount: left, change: -left, ref: giftRef(id), live: env.live });
+    const left = gift.amount_sen - gift.used_sen - gift.refunded_sen;
+    const back = Math.min(totalSen - gift.refunded_sen, left);
+    if (totalSen - gift.refunded_sen > left) console.error(`gift ${id}: more was returned than was left, the fund holder has to make good the difference`);
+    if (back <= 0) return;
+    await tx`update waivnest.gifts set refunded_sen = refunded_sen + ${back}, refunded_at = now(), status = ${back === left ? 'refunded' : 'received'} where id = ${id}`;
+    await write(tx, { kind: 'refund', amount: back, change: -back, ref: giftRef(id), live: env.live });
     await syncFund(tx);
   });
 }
@@ -152,7 +161,7 @@ export async function apply(input: { petId: string; name: string; contact: strin
   const [row] = await db()<{ token: string }[]>`
     insert into waivnest.applications (token, pet_id, name, contact, home, message)
     select ${token()}, id, ${input.name}, ${input.contact}, ${input.home}, ${input.message}
-    from waivnest.pets where id = ${input.petId} and status = 'listed' and review <> 'rejected' returning token`;
+    from waivnest.pets where id = ${input.petId} and status = 'listed' and ${visible(db())} returning token`;
   if (!row) throw new Problem('This pet already has a home lined up, so it is not taking new requests.');
   return row.token;
 }
@@ -186,7 +195,7 @@ async function confirm(tx: Tx, applicationId: string, side: 'adopter' | 'rescuer
   const column = side === 'adopter' ? tx`adopter_confirmed_at` : tx`rescuer_confirmed_at`;
   const [a] = await tx<{ id: string; pet_id: string; both: boolean }[]>`
     update waivnest.applications set ${column} = coalesce(${column}, now())
-    where id = ${applicationId} and status = 'chosen'
+    where id = ${applicationId} and status = 'chosen' and exists (select 1 from waivnest.pets p where p.id = pet_id and p.review <> 'rejected')
     returning id, pet_id, (adopter_confirmed_at is not null and rescuer_confirmed_at is not null) as both`;
   if (!a) throw new Problem('This adoption cannot be confirmed yet. The rescuer has to choose this home first.');
   if (!a.both) return false;
@@ -226,18 +235,19 @@ export const confirmAsAdopter = (link: string): Promise<boolean> =>
 
 /** Records a payout and matches it to the gifts that paid for it: gifts that named the pet first, then the oldest. */
 async function settle(tx: Tx, payoutId: string, reference: string): Promise<void> {
-  const [p] = await tx<{ amount_sen: number; pet_id: string; code: string }[]>`
-    select o.amount_sen, o.pet_id, p.code from waivnest.payouts o join waivnest.pets p on p.id = o.pet_id
+  const [p] = await tx<{ amount_sen: number; pet_id: string; code: string; due_at: Date }[]>`
+    select o.amount_sen, o.pet_id, p.code, o.due_at from waivnest.payouts o join waivnest.pets p on p.id = o.pet_id
     where o.id = ${payoutId} and o.status = 'due' for update of o`;
   if (!p) throw new Problem('This payout has already been recorded.');
+  if (env.live && p.due_at > new Date()) throw new Problem('This payout is still inside its holding period.');
   if ((await balance(tx)) < p.amount_sen) {
     if (!env.live) return; // stays due, first in line for the next gift
     throw new Problem('The fund does not hold enough for this payout yet. It is first in line for the next gift.');
   }
   let left = p.amount_sen;
   const gifts = await tx<{ id: string; free: number }[]>`
-    select id, amount_sen - used_sen as free from waivnest.gifts
-    where status = 'received' and used_sen < amount_sen order by (pet_id = ${p.pet_id}) desc nulls last, received_at, id for update`;
+    select id, amount_sen - used_sen - refunded_sen as free from waivnest.gifts
+    where status = 'received' and used_sen + refunded_sen < amount_sen order by (pet_id = ${p.pet_id}) desc nulls last, received_at, id for update`;
   for (const g of gifts) {
     if (left === 0) break;
     const part = Math.min(left, g.free);
@@ -251,6 +261,23 @@ async function settle(tx: Tx, payoutId: string, reference: string): Promise<void
 }
 
 export const recordPayout = (payoutId: string, reference: string): Promise<void> => withFund((tx) => settle(tx, payoutId, reference));
+
+/** Shows a checked listing to everyone. It can get a cover straight away. */
+export const approve = (petId: string): Promise<void> =>
+  withFund(async (tx) => {
+    await tx`update waivnest.pets set review = 'approved' where id = ${petId} and status <> 'withdrawn'`;
+    await syncFund(tx);
+  });
+
+/** Takes a listing down. Any cover on it ends, so the money can cover another pet. */
+export const turnDown = (petId: string): Promise<void> =>
+  withFund(async (tx) => {
+    const [pet] = await tx<{ code: string }[]>`update waivnest.pets set review = 'rejected' where id = ${petId} and status in ('listed', 'chosen') returning code`;
+    if (!pet) throw new Problem('This listing can no longer be turned down.');
+    const [cover] = await tx<{ amount_sen: number }[]>`update waivnest.covers set status = 'expired', closed_at = now() where pet_id = ${petId} and status = 'open' returning amount_sen`;
+    if (cover) await write(tx, { kind: 'cover_expired', amount: cover.amount_sen, pet: pet.code, live: env.live });
+    await syncFund(tx);
+  });
 
 /** Used when an adoption falls through inside the holding period. */
 export const cancelPayout = (payoutId: string): Promise<void> =>
@@ -292,6 +319,7 @@ async function rescore(tx: Tx): Promise<void> {
     const o = outlook({ ...rest, storyLength: story.length });
     await tx`update waivnest.pets set p30 = ${o.home30}, p100 = ${o.wait100}, model_version = ${model.version} where id = ${id}`;
   }
+  await tx`insert into waivnest.settings (key, value) values ('model', ${model.version}) on conflict (key) do update set value = excluded.value`;
 }
 
 /** Daily upkeep: covers, waiting test payouts, sample pets, and deleting personal details no longer needed. */
@@ -305,8 +333,10 @@ export async function upkeep(): Promise<void> {
       for (const w of waiting) await settle(tx, w.id, 'TEST');
     }
     await syncFund(tx);
+    await tx`update waivnest.applications set status = 'declined' where status = 'new' and created_at < now() - interval '180 days'`;
     await tx`update waivnest.applications set name = 'Removed', contact = 'Removed', message = ''
       where status in ('adopted', 'declined', 'withdrawn') and created_at < now() - interval '90 days' and contact <> 'Removed'`;
+    await tx`delete from waivnest.photos f where created_at < now() - interval '1 day' and not exists (select 1 from waivnest.pets p where p.photo_id = f.id)`;
     await tx`update waivnest.gifts set status = 'failed' where status = 'pending' and created_at < now() - interval '2 days'`;
     await tx`delete from waivnest.sessions where expires_at < now()`;
     await tx`delete from waivnest.rate_limits where slot < ${Math.floor(Date.now() / 1000) - 172_800}`;
@@ -316,6 +346,7 @@ export async function upkeep(): Promise<void> {
 
 /** Keeps the fund current even if the daily job is late. Cheap when nothing is due. */
 export async function freshen(): Promise<void> {
-  const [row] = await db()<{ value: string }[]>`select value from waivnest.settings where key = 'synced_at'`;
-  if (!row || Date.now() - Date.parse(row.value) > 3_600_000) await upkeep();
+  const rows = await db()<{ key: string; value: string }[]>`select key, value from waivnest.settings where key in ('synced_at', 'model')`;
+  const now = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  if (now.model !== model.version || !(Date.now() - Date.parse(now.synced_at ?? '') < 3_600_000)) await upkeep();
 }

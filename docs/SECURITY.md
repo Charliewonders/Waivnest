@@ -1,0 +1,28 @@
+# Security
+
+## What is in place
+
+| Risk | What stops it |
+|---|---|
+| Fake payments | Only Stripe's signed messages count. Amount, currency and session must match the gift. |
+| Paying twice | One lock around every money change, and database rules for one open cover per pet and one payout per cover. |
+| Seeing other people's pets or requests | Every query on the rescuer desk is tied to the signed-in account. |
+| Stolen passwords | Stored with scrypt. Sessions are stored as hashes, last 14 days, and end when the password is reset. |
+| Guessing | Limits per visitor and per account. The visitor's address is stored only as a keyed hash. |
+| Script injection | A strict content policy with a new one-time code for each page. No script from another site. |
+| Harmful uploads | Only JPG, PNG and WebP, decoded and redrawn on the server. Location data is removed. |
+| Forms sent from other sites | Next.js origin check and same-site cookies. |
+| Public database access | Tables sit in their own schema with row level security on and no public rights. |
+
+`npm run test:e2e` tries many of these from outside, in `app/e2e/security.mjs`.
+
+## What is left
+
+- There is no email yet, so a rescuer who loses both the password and the recovery code needs the fund holder's help. No email also means that new requests show only on the desk.
+- A dishonest rescuer could confirm a false adoption with a friend. New listings are checked by a person, payouts wait 14 days, covers stop at RM 350, and one rescuer can have three. Real money also needs an identity check of each rescuer before the first payout.
+- The sign-up form says when an email already has an account. It is limited to six tries an hour.
+- Limits by visitor rely on the address given by Vercel. On other hosts, set the proxy so that visitors cannot send their own `x-forwarded-for`.
+
+## Reporting a problem
+
+Write through the [Help page](https://waivnest.vercel.app/help#message), which only the fund team can read. Please do not open a public issue.

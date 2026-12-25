@@ -28,11 +28,12 @@ export default async function Manage({ params, searchParams }: PageProps<'/desk/
   const chosen = requests.find((r) => r.status === 'chosen');
   const open = requests.filter((r) => r.status === 'new');
   const ideas = improvements(facts(pet));
+  const seen = pet.review === 'approved' || (!env.live && pet.review === 'waiting');
   const editable = pet.status === 'listed' && !pet.cover_sen;
   return (
     <div className="page wrap stack-l">
       {(await searchParams).saved && editable && !requests.length && <Success>{pet.name}’s listing is saved. We check new and changed listings before they join the public list.</Success>}
-      <header className="split"><h1>{pet.name}</h1><div className="actions"><CopyButton text={`${env.siteUrl}/pets/${pet.slug}`} label="Copy listing link" /><Link className="button plain compact" href={`/pets/${pet.slug}`}>Open listing</Link></div></header>
+      <header className="split"><h1>{pet.name}</h1>{seen && <div className="actions"><CopyButton text={`${env.siteUrl}/pets/${pet.slug}`} label="Copy listing link" /><Link className="button plain compact" href={`/pets/${pet.slug}`}>Open listing</Link></div>}</header>
       <div className="two start">
         <div className="stack-l">
           {pet.status === 'adopted' && <section className="stack"><h2>Adopted on {day(pet.adopted_at!)}</h2>

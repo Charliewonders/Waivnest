@@ -29,19 +29,22 @@ export interface Filter { species?: 'dog' | 'cat'; cover?: 'open' | 'needed'; so
 export async function listPets(f: Filter = {}): Promise<Pet[]> {
   const sql = db();
   const order = f.sort === 'fee' ? sql`p.fee_sen, p.name` : f.sort === 'new' ? sql`p.listed_at desc, p.name` : sql`(p.status = 'adopted'), p.p100 desc, p.name`;
+  const words = (f.q ?? '').split(/\s+/).filter(Boolean).slice(0, 8);
+  const text = sql`concat_ws(' ', p.name, p.species || 's', p.sex, p.size, p.coat || ' hair', p.area, p.story)`;
+  const first = words[0] ? sql`(p.name ilike ${like(words[0]).slice(1)}) desc, (p.species || 's' ilike ${like(words[0]).slice(1)}) desc,` : sql``;
   return sql<Pet[]>`
     select ${columns()} from ${source()} where ${shown()}
       ${f.species ? sql`and p.species = ${f.species}` : sql``}
       ${f.cover === 'open' ? sql`and c.id is not null` : f.cover === 'needed' ? sql`and c.id is null and p.status <> 'adopted' and p.fee_sen > 0` : sql``}
-      ${f.q ? sql`and (p.name ilike ${like(f.q)} or p.area ilike ${like(f.q)} or p.story ilike ${like(f.q)})` : sql``}
-    order by ${order} limit ${f.limit ?? 60}`;
+      ${words.length ? words.map((w) => sql`and ${text} ilike ${like(w)}`) : sql``}
+    order by ${first} ${order} limit ${f.limit ?? 60}`;
 }
 const like = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /** A pet still being checked can be opened by its link on the test site, but is not listed or indexed. */
 export async function petBySlug(slug: string): Promise<Pet | null> {
   const [pet] = await db()<Pet[]>`
-    select ${columns()} from ${source()} where p.slug = ${slug} and p.review <> 'rejected' and p.status <> 'withdrawn' and (${!env.live} or not p.sample)`;
+    select ${columns()} from ${source()} where p.slug = ${slug} and p.status <> 'withdrawn' and (p.review = 'approved' or (${!env.live} and p.review = 'waiting')) and (${!env.live} or not p.sample)`;
   return pet ?? null;
 }
 

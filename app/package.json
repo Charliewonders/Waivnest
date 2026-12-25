@@ -17,7 +17,7 @@
     "db:migrate": "node scripts/migrate.mjs",
     "db:seed": "node scripts/seed.mjs",
     "admin": "node scripts/make-admin.mjs",
-    "test:e2e": "node e2e/quality.mjs && node e2e/journeys.mjs"
+    "test:e2e": "node e2e/quality.mjs && node e2e/journeys.mjs && node e2e/security.mjs"
   },
   "dependencies": {
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
