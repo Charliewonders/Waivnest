@@ -6,6 +6,7 @@ import { askToAdopt, estimate, give, joinAction, recoverAction, savePet, sendMes
 import type { FormState } from '@/lib/checks';
 import { rm } from '@/lib/money';
 import { percent } from '@/lib/percent';
+import { RULES } from '@/lib/rules';
 import { Choices, CopyButton, Field, FieldError, Form, Password, Submit, Tick } from './Form';
 import { TagField } from './Shell';
 
@@ -25,13 +26,14 @@ export function ApplyForm({ petId }: { petId: string }) {
   );
 }
 
-export function GiveForm({ pet, submit }: { pet: { id: string; name: string; feeSen: number } | null; submit: string }) {
-  const amounts = [...new Set([...(pet ? [pet.feeSen / 100] : []), 50, 150, 300])].slice(0, 4);
+export function GiveForm({ pet, submit }: { pet: { id: string; name: string; feeSen: number; givenSen: number } | null; submit: string }) {
+  const rest = pet ? Math.max(2000, pet.feeSen - pet.givenSen) / 100 : 0;
+  const amounts = [...new Set([...(pet ? [rest] : []), 50, 150, 300])].slice(0, 4);
   return (
     <Form action={give} submit={submit} icon="arrow">
       {(s) => (
         <>
-          <Amount amounts={amounts} start={pet ? pet.feeSen / 100 : 150} state={s} pet={pet?.name} />
+          <Amount amounts={amounts} start={pet ? rest : 150} state={s} pet={pet && { name: pet.name, rest, part: pet.givenSen > 0 }} />
           <Field name="name" label="Name for the receipt" hint="You can leave this empty." state={s} autoComplete="name" maxLength={60} />
           <input type="hidden" name="pet" value={pet?.id ?? ''} />
           <TagField />
@@ -41,7 +43,7 @@ export function GiveForm({ pet, submit }: { pet: { id: string; name: string; fee
   );
 }
 
-function Amount({ amounts, start, state, pet }: { amounts: number[]; start: number; state: FormState; pet?: string }) {
+function Amount({ amounts, start, state, pet }: { amounts: number[]; start: number; state: FormState; pet: { name: string; rest: number; part: boolean } | null }) {
   const [value, setValue] = useState(state.values?.amount ?? String(start));
   const error = state.errors?.amount;
   return (
@@ -51,12 +53,13 @@ function Amount({ amounts, start, state, pet }: { amounts: number[]; start: numb
         {amounts.map((a, i) => (
           <label className="choice" key={a}>
             <input type="radio" name="quick" value={a} checked={Number(value) === a} onChange={() => setValue(String(a))} />
-            <span>{rm(a * 100)}{pet && i === 0 ? ', the full fee' : ''}</span>
+            <span>{rm(a * 100)}{pet && i === 0 ? (pet.part ? ', the rest of the fee' : ', the full fee') : ''}</span>
           </label>
         ))}
       </div>
       <label htmlFor="amount">Or enter an amount in ringgit</label>
       <input id="amount" name="amount" className="input" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby={error ? 'amount-e' : undefined} autoComplete="off" />
+      {pet && Number(value) > 0 && Number(value) < pet.rest && <p className="small" style={{ marginTop: 8 }}>This is part of the fee. It is kept for {pet.name} for 30 days while others give the rest. After that it covers another pet.</p>}
       {error && <FieldError id="amount-e">{error}</FieldError>}
     </fieldset>
   );
@@ -149,21 +152,59 @@ function PetFacts({ s, v = {} }: { s: FormState; v?: Known }) {
   );
 }
 
-export function PetForm({ known, area }: { known?: Known; area?: string }) {
-  const [preview, setPreview] = useState<string | null>(null);
+/** Phone photos are large. Making them smaller here keeps the upload quick on a slow connection. */
+async function shrink(file: File): Promise<File> {
+  try {
+    const picture = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(picture.width, picture.height));
+    if (scale === 1 && file.size < 600_000) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(picture.width * scale); canvas.height = Math.round(picture.height * scale);
+    canvas.getContext('2d')!.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const small = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
+    return small ? new File([small], 'photo.jpg', { type: 'image/jpeg' }) : file;
+  } catch {
+    return file; // the server says what is wrong with it
+  }
+}
+
+function Pictures({ state, known, onBusy }: { state: FormState; known: boolean; onBusy: (busy: boolean) => void }) {
+  const [shown, setShown] = useState<string[]>([]);
+  const [problem, setProblem] = useState('');
+  const pick = async (box: HTMLInputElement) => {
+    const chosen = [...(box.files ?? [])];
+    setProblem('');
+    if (chosen.length > RULES.maxPhotos) { box.value = ''; setShown([]); setProblem(`Choose up to ${RULES.maxPhotos} photos.`); return; }
+    onBusy(true);
+    const small = await Promise.all(chosen.map(shrink));
+    if (small.reduce((sum, f) => sum + f.size, 0) > 3_800_000) { box.value = ''; setShown([]); setProblem('These photos are too large. Choose fewer or smaller ones.'); onBusy(false); return; }
+    const list = new DataTransfer();
+    small.forEach((f) => list.items.add(f));
+    box.files = list.files;
+    setShown(small.map((f) => URL.createObjectURL(f)));
+    onBusy(false);
+  };
   return (
-    <Form action={savePet} submit={known ? 'Save changes' : 'List this pet'}>
+    <div onChange={(e) => void pick(e.target as HTMLInputElement)}>
+      <Field name="pictures" label="Photos" multiple hint={`${known ? 'Choose files only to replace the current ones. ' : ''}Up to ${RULES.maxPhotos}, as JPG, PNG or WebP. The first is shown in the list. More photos often go with a shorter wait.`} type="file" accept="image/jpeg,image/png,image/webp" state={problem ? { errors: { pictures: problem } } : state} />
+      {shown.length > 0 && <div className="thumbs">{shown.map((u, i) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={u} src={u} alt={`Photo ${i + 1} you chose`} onError={() => setShown((all) => all.filter((x) => x !== u))} style={{ aspectRatio: 1, borderRadius: 12 }} />
+      ))}</div>}
+    </div>
+  );
+}
+
+export function PetForm({ known, area }: { known?: Known; area?: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Form action={savePet} submit={known ? 'Save changes' : 'List this pet'} wait={busy}>
       {(s) => (
         <>
           {known && <input type="hidden" name="id" value={String(known.id)} />}
           <Field name="name" label="Pet’s name" state={s} value={known?.name as string} maxLength={40} />
-          <div onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; setPreview(f ? URL.createObjectURL(f) : null); }}>
-            <Field name="photo" label="Main photo" hint={known ? 'Choose a file only to replace the current photo.' : 'JPG, PNG or WebP, up to 4 MB.'} type="file" accept="image/jpeg,image/png,image/webp" state={s} />
-          </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {preview && <img src={preview} alt="The photo you chose" onError={() => setPreview(null)} style={{ width: 200, aspectRatio: '4 / 5', objectFit: 'cover', borderRadius: 12 }} />}
+          <Pictures state={s} known={!!known} onBusy={setBusy} />
           <PetFacts s={s} v={known} />
-          <Field name="photos" label="How many photos you have of this pet" hint="More photos usually means a shorter wait." state={s} value={(known?.photos as string) ?? '1'} inputMode="numeric" />
           <Field name="area" label="Town or state" state={s} value={(known?.area as string) ?? area} />
           <Field name="story" label="About this pet" hint="Temper, habits, how it came to you. About 80 words works well." state={s} value={known?.story as string} rows={6} maxLength={2000} />
         </>

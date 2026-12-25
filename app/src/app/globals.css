@@ -219,7 +219,7 @@ select.input { appearance: none; padding-right: 44px; background-image: url("dat
 .pet:hover .hang { transform: rotate(7deg); }
 .pet .name { margin-top: 16px; }
 .pet:hover .name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.16em; }
-@media (max-width: 560px) { .cookie { left: 12px; right: 12px; bottom: 12px; max-width: none; z-index: 27; } .pets { gap: 28px 14px; } .hang { left: 12px; } .hang::before { height: 12px; } .hang .tag { min-height: 34px; padding: 4px 11px; font-size: var(--s); } }
+@media (max-width: 560px) { .cookie { left: 0; right: 0; bottom: 0; max-width: none; z-index: 27; border-width: 1.5px 0 0; border-radius: 0; padding: 8px 20px; } body:has(.cookie) { padding-bottom: 66px; } .pets { gap: 28px 14px; } .hang { left: 12px; } .hang::before { height: 12px; } .hang .tag { min-height: 34px; padding: 4px 11px; font-size: var(--s); } }
 
 /* Rows: one pattern for every list */
 .rows { border-top: 1.5px solid var(--ink); }
@@ -304,8 +304,13 @@ details.ask > div { padding: 0 48px 26px 0; max-width: 68ch; }
 .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: var(--s); overflow-wrap: anywhere; }
 
 .pet-page { display: grid; gap: 40px clamp(32px, 6vw, 88px); grid-template-columns: minmax(0, 1fr); align-items: start; }
-@media (min-width: 900px) { .pet-page { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); } .pet-page .photo { position: sticky; top: 104px; } }
-.pet-page .photo { border-radius: var(--surface); overflow: hidden; aspect-ratio: 4 / 5; background: var(--field); }
+@media (min-width: 900px) { .pet-page { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); } .photo-set { position: sticky; top: 104px; } }
+
+.thumbs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.thumbs button { aspect-ratio: 1; border-radius: var(--control); overflow: hidden; border: 2px solid transparent; }
+.thumbs button[aria-pressed='true'] { border-color: var(--ink); }
+.thumbs img { width: 100%; height: 100%; object-fit: cover; }
+.pet-page .photo { position: relative; border-radius: var(--surface); overflow: hidden; aspect-ratio: 4 / 5; background: var(--field); }
 .pet-page .photo img { width: 100%; height: 100%; object-fit: cover; }
 
 .meter { display: grid; gap: 8px; }
@@ -313,7 +318,7 @@ details.ask > div { padding: 0 48px 26px 0; max-width: 68ch; }
 .meter .bar > span { display: block; height: 100%; background: var(--green); transform-origin: left; }
 [data-theme='dark'] .meter .bar > span { background: #3f8f66; }
 .curve { width: 100%; height: auto; overflow: visible; }
-.curve text { font-size: 13px; fill: var(--muted); }
+.curve text { font-size: var(--s); fill: var(--muted); }
 
 .wait { display: grid; gap: 14px; }
 .wait span { display: block; height: 20px; border-radius: 6px; background: var(--field); animation: wait 1.2s ease-in-out infinite alternate; }

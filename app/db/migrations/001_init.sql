@@ -49,7 +49,7 @@ create table pets (
   photo_count int not null default 1 check (photo_count between 0 and 30),
   story text not null default '' check (length(story) <= 2000),
   area text not null default '',
-  photo_id uuid references photos,
+  photo_ids uuid[] not null default '{}' check (cardinality(photo_ids) <= 5),
   photo_path text,
   photo_alt text not null default '',
   photo_credit text not null default '',
@@ -58,6 +58,7 @@ create table pets (
   review text not null default 'waiting' check (review in ('waiting', 'approved', 'rejected')),
   status text not null default 'listed' check (status in ('listed', 'chosen', 'adopted', 'withdrawn')),
   p30 real not null check (p30 between 0 and 1),
+  p30_covered real not null check (p30_covered >= p30 and p30_covered <= 1),
   p100 real not null check (p100 between 0 and 1),
   model_version text not null,
   listed_at timestamptz not null default now(),
@@ -114,6 +115,14 @@ create table applications (
 );
 create index applications_pet on applications (pet_id);
 create unique index applications_one_chosen on applications (pet_id) where status = 'chosen';
+
+-- Money given for one pet by name and not spent yet. It is kept for that pet for 30 days, or until a cover on it has ended.
+create view named_money with (security_invoker = true) as
+  select g.pet_id, sum(g.amount_sen - g.used_sen - g.refunded_sen)::int as named_sen, min(g.received_at) as named_at
+  from gifts g left join (select pet_id, max(closed_at) as at from covers where status = 'expired' group by pet_id) e on e.pet_id = g.pet_id
+  where g.pet_id is not null and g.status = 'received' and g.amount_sen > g.used_sen + g.refunded_sen
+    and g.received_at > now() - interval '30 days' and (e.at is null or g.received_at > e.at)
+  group by g.pet_id;
 
 create table payouts (
   id uuid primary key default gen_random_uuid(),

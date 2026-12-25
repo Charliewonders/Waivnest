@@ -79,10 +79,12 @@ def practice(n=9000, rescuers=2400):
     habit = r.normal(0, .55, rescuers)[rescuer]
     slow = (.42*np.log1p(age) - .10*cat + .35*(health == 2) + .8*(health == 3) - .05*np.minimum(photos, 8)
             - .18*np.minimum(words, 600)/600 - .15*vac + .28*ster + .22*mixed - .22*(coat == 3) + .0011*fee + habit + r.logistic(0, .9, n))
+    vocab = "kind calm shy playful garden flat child cat dog food walk sleep vet rescued street gentle loud young quiet friendly".split()
+    story = [" ".join(r.choice(vocab, w // 4 + 1))[:w] for w in words]
     speed = np.digitize(slow, np.quantile(slow, [.027, .233, .503, .72]))
     return pd.DataFrame(dict(Type=np.where(cat, 2, 1), Age=age, Gender=r.choice([1, 2], n), MaturitySize=size, FurLength=coat,
         Breed1=np.where(mixed, 307, 141), Breed2=0, Health=health, Vaccinated=np.where(vac, 1, 2), Dewormed=np.where(dew, 1, 2),
-        Sterilized=np.where(ster, 1, 2), Fee=fee, PhotoAmt=photos, Description=["x"*w for w in words], RescuerID=rescuer, AdoptionSpeed=speed))
+        Sterilized=np.where(ster, 1, 2), Fee=fee, PhotoAmt=photos, Description=story, RescuerID=rescuer, AdoptionSpeed=speed))
 
 REAL = find_real()
 raw = pd.read_csv(REAL) if REAL else practice()
@@ -133,7 +135,11 @@ md("""
 
 One rescuer often posts many similar pets. If the same rescuer sits in both training and test, the score looks better than it is. So every fold keeps each rescuer on one side only.
 
-Three models are compared: the average for everyone, a logistic regression, and boosted trees. The trees are held to two common-sense rules: a higher fee may not raise the chance of a quick adoption, and more photos may not lower it.
+Three models are compared: the average for everyone, a logistic regression, and boosted trees. Two common-sense rules apply: a higher fee may not raise the chance of a quick adoption, and more photos may not lower it. The trees are built with those rules. The logistic regression can be chosen only if its own weights agree with them.
+
+**The rule for choosing, set before looking at the scores:** the model with the lowest log loss on unseen rescuers is the one the website runs, for each question separately. Log loss is used because the fund needs the chance itself to be right, not only the order.
+
+Each model also gives a second answer: the chance once the fund has covered the fee. A covered pet costs its adopter less, so it is more likely to be adopted, and the fund has to be ready for that.
 """)
 code('''
 FOLDS = list(GroupKFold(5).split(X, groups=groups))
@@ -147,17 +153,47 @@ def trees(head):
 def logistic(): return make_pipeline(StandardScaler(), LogisticRegression(C=.5, max_iter=500))
 def logx(d): return d.assign(age_months=np.log1p(d.age_months), fee=np.log1p(d.fee), story_length=np.log1p(d.story_length), photos=np.log1p(d.photos))
 
-raw_score, table = {}, []
+MAX_COVER = 350
+XC = X.assign(fee=(X.fee - MAX_COVER).clip(lower=0))     # the same pets with the fee covered
+
+def obeys(m, head):
+    w = dict(zip(FEATURES, m[-1].coef_[0])); sign = 1 if head == "home30" else -1
+    return sign*w["fee"] <= 0 and sign*w["photos"] >= 0
+
+raw_score, raw_cover, table, best = {}, {}, [], {}
 for head, y in Y.items():
-    p = {k: np.zeros(len(y)) for k in ["average", "logistic", "trees"]}
+    p = {k: np.zeros(len(y)) for k in ["average", "logistic", "trees"]}; c = {k: np.zeros(len(y)) for k in ["logistic", "trees"]}; fair = True
     for tr, te in FOLDS:
         p["average"][te] = y[tr].mean()
-        p["logistic"][te] = logistic().fit(logx(X.iloc[tr]), y[tr]).predict_proba(logx(X.iloc[te]))[:, 1]
-        p["trees"][te] = trees(head).fit(X.iloc[tr], y[tr]).predict_proba(X.iloc[te])[:, 1]
-    raw_score[head] = p
+        m = logistic().fit(logx(X.iloc[tr]), y[tr]); fair &= obeys(m, head)
+        p["logistic"][te], c["logistic"][te] = (m.predict_proba(logx(d.iloc[te]))[:, 1] for d in (X, XC))
+        m = trees(head).fit(X.iloc[tr], y[tr])
+        p["trees"][te], c["trees"][te] = (m.predict_proba(d.iloc[te])[:, 1] for d in (X, XC))
+    allowed = ["trees"] + (["logistic"] if fair else [])
+    best[head] = min(allowed, key=lambda k: log_loss(y, p[k]))
+    raw_score[head], raw_cover[head] = p, c[best[head]]
     for name, q in p.items():
-        table.append(dict(question=head, model=name, AUC=.5 if name == "average" else roc_auc_score(y, q), Brier=brier_score_loss(y, q), log_loss=log_loss(y, q)))
-scores = pd.DataFrame(table).round(4); print(DATA); scores
+        table.append(dict(question=head, model=name, AUC=.5 if name == "average" else roc_auc_score(y, q), Brier=brier_score_loss(y, q), log_loss=log_loss(y, q), chosen="yes" if name == best[head] else ""))
+scores = pd.DataFrame(table).round(4); print(DATA); print("Chosen:", best); scores
+''')
+
+md("""
+### Do the words of the story help?
+
+The model uses the length of the story, not what it says. This checks whether the words would add anything, with the same split by rescuer. If log loss falls by more than 0.005, the words are worth adding to the website. On practice data the stories are random words, so no gain is the right answer.
+""")
+code('''
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.decomposition import TruncatedSVD
+words, facts_only, with_words = raw.Description.fillna("").to_numpy(), np.zeros(len(X)), np.zeros(len(X))
+y = Y["home30"]; base_x = StandardScaler().fit_transform(logx(X))
+for tr, te in FOLDS:
+    text = make_pipeline(TfidfVectorizer(min_df=10, max_features=4000, sublinear_tf=True), TruncatedSVD(16, random_state=SEED), StandardScaler()).fit(words[tr])
+    A, B = (np.hstack([base_x[i], text.transform(words[i])]) for i in (tr, te))
+    facts_only[te] = LogisticRegression(C=.5, max_iter=500).fit(base_x[tr], y[tr]).predict_proba(base_x[te])[:, 1]
+    with_words[te] = LogisticRegression(C=.05, max_iter=500).fit(A, y[tr]).predict_proba(B)[:, 1]
+gain = log_loss(y, facts_only) - log_loss(y, with_words)
+print(DATA); print(f"Log loss with facts only {log_loss(y, facts_only):.4f}, with words {log_loss(y, with_words):.4f}. Gain {gain:+.4f}:", "worth adding" if gain > .005 else "not worth adding")
 ''')
 
 md("""
@@ -172,12 +208,15 @@ expit = lambda z: 1 / (1 + np.exp(-z))
 def fit_adjust(p, y):
     m = LogisticRegression(C=1e6).fit(logit(p).reshape(-1, 1), y); return float(m.coef_[0, 0]), float(m.intercept_[0])
 
-calibrated, adjust = {}, {}
+calibrated, covered, adjust = {}, {}, {}
 for head, y in Y.items():
-    p, q = raw_score[head]["trees"], np.zeros(len(y))
+    p, c, q, k = raw_score[head][best[head]], raw_cover[head], np.zeros(len(y)), np.zeros(len(y))
     for tr, te in FOLDS:
-        a, b = fit_adjust(p[tr], y[tr]); q[te] = expit(a*logit(p[te]) + b)
-    calibrated[head], adjust[head] = q, fit_adjust(p, y)
+        a, b = fit_adjust(p[tr], y[tr]); q[te], k[te] = expit(a*logit(p[te]) + b), expit(a*logit(c[te]) + b)
+    calibrated[head], covered[head], adjust[head] = q, k, fit_adjust(p, y)
+covered["home30"] = np.maximum(covered["home30"], calibrated["home30"])   # covering a fee never counts as making an adoption less likely
+paid = X.fee > 0
+print(f"Average chance of a home in 30 days, pets with a fee: {calibrated['home30'][paid].mean():.1%} as listed, {covered['home30'][paid].mean():.1%} once the fee is covered")
 
 def curve(p, y, k=10):
     order = np.array_split(np.argsort(p), k)
@@ -245,14 +284,18 @@ md("""
 
 `cash_needed` works out the exact spread of total payouts for a set of covers, then finds the sum that is enough 99 times in 100. Two safety margins sit on top: every chance is raised by a tenth, and one month in five is treated as unusually busy.
 
-The test uses only pets the model did not train on. Each round draws a random fund and a random set of pets that have a fee, opens covers, then looks at which pets were really adopted within 30 days. Three ways of giving are compared with the same money:
+The test uses only pets the model did not train on. Each round draws a random fund and a random set of pets that have a fee, and opens covers. Then it counts the pets that were adopted within 30 days.
+
+Those records come from pets whose adopters paid the fee themselves. With the fee covered, more would go home. So the test adds adoptions by the amount the model expects, and again with that effect **doubled**, in case the model is too modest. The fund is sized with the covered chance, never the listed one.
+
+Three ways of giving are compared with the same money:
 
 - **Grant**: pay each fee straight away, adopted or not
 - **Full backing**: pay on adoption, and never promise more than the cash held
 - **Waivnest**: pay on adoption, and promise more while staying 99% safe
 """)
 code('''
-RULES = dict(confidence=.99, max_stretch=2.0, stress=1.1, busy_share=.2, busy_lift=1.3, max_cover=350, step=10)
+RULES = dict(confidence=.99, max_stretch=2.0, stress=1.1, busy_share=.2, busy_lift=1.3, max_cover=MAX_COVER, step=10)
 
 def spread(amounts, chances, lift):
     units = [math.ceil(a / RULES["step"]) for a in amounts]; d = np.zeros(sum(units) + 1); d[0] = 1
@@ -266,9 +309,11 @@ def cash_needed(amounts, chances):
     return int(np.argmax(np.cumsum(mix) >= RULES["confidence"] - 1e-12)) * RULES["step"]
 
 pool = np.where(X.fee > 0)[0]
-def month(cash, r):
+def month(cash, r, effect):
     want = r.choice(pool, 60, replace=False); want = want[np.argsort(-calibrated["wait100"][want])]
-    fee, chance, home = np.minimum(X.fee.to_numpy()[want], RULES["max_cover"]), calibrated["home30"][want], Y["home30"][want]
+    fee, chance = np.minimum(X.fee.to_numpy()[want], RULES["max_cover"]), covered["home30"][want]
+    listed = calibrated["home30"][want]; extra = np.clip(effect*(chance - listed)/(1 - listed), 0, 1)
+    home = np.maximum(Y["home30"][want], r.random(len(want)) < extra)
     out = {}
     for plan in ("Grant", "Full backing", "Waivnest"):
         pick = []
@@ -279,18 +324,22 @@ def month(cash, r):
         out[plan] = dict(covers=len(pick), promised=fee[pick].sum(), homes=home[pick].sum(), spent=spent, short=float(due > cash))
     return out
 
-r = np.random.default_rng(SEED); rounds = []
-for _ in range(400):
-    cash = int(r.choice([500, 1000, 2000, 4000]))
-    for plan, v in month(cash, r).items(): rounds.append(dict(plan=plan, cash=cash, **v))
-rounds = pd.DataFrame(rounds)
+def run(effect, months=400):
+    r = np.random.default_rng(SEED); rounds = []
+    for _ in range(months):
+        cash = int(r.choice([500, 1000, 2000, 5000]))
+        for plan, v in month(cash, r, effect).items(): rounds.append(dict(plan=plan, cash=cash, **v))
+    return pd.DataFrame(rounds)
+rounds, doubled = run(1), run(2)
 summary = rounds.groupby("plan").agg(covers=("covers", "sum"), homes=("homes", "sum"), promised=("promised", "sum"), spent=("spent", "sum"), cash=("cash", "sum"), months_short=("short", "mean"))
 summary["pets covered per RM 1,000 held"] = 1000*summary.covers/summary.cash
 summary["RM spent per adoption"] = summary.spent/summary.homes
 summary["promised per RM held"] = summary.promised/summary.cash
+summary["months_short, effect doubled"] = doubled.groupby("plan").short.mean()
 BACKTEST = dict(months=400, stretch=float(summary.loc["Waivnest", "promised per RM held"]), months_short=float(summary.loc["Waivnest", "months_short"]),
+                months_short_doubled=float(summary.loc["Waivnest", "months_short, effect doubled"]),
                 grant_cost=float(summary.loc["Grant", "RM spent per adoption"]), cover_cost=float(summary.loc["Waivnest", "RM spent per adoption"]))
-print(DATA); summary[["pets covered per RM 1,000 held", "promised per RM held", "RM spent per adoption", "months_short"]].round(3)
+print(DATA); summary[["pets covered per RM 1,000 held", "promised per RM held", "RM spent per adoption", "months_short", "months_short, effect doubled"]].round(3)
 ''')
 md("""
 `months_short` is the share of months in which the cash held was not enough on the day. The target is 1% or less. When it happens, no rescuer loses the fee: the unpaid part is first in line for the next gift.
@@ -316,7 +365,7 @@ for name, share in cases.items():
 print("Prediction cost per visitor: RM 0. The model is a small file that runs inside the website."); pd.DataFrame(rows).round(2)
 ''')
 
-md("## 8. Export the model the website runs\nThe final trees are trained on every listing and saved as plain numbers, with no listing, photo or rescuer in the file. The website reads the same file, and a test checks that both give the same answers.")
+md("## 8. Export the model the website runs\nThe chosen models are trained on every listing and saved as plain numbers, with no listing, photo or rescuer in the file. The website reads the same file, and a test checks that both give the same answers.")
 code('''
 def flatten(tree):
     f, t, l, r, v = [], [], [], [], []
@@ -329,42 +378,56 @@ def flatten(tree):
         return i
     walk(tree["tree_structure"]); return dict(f=f, t=t, l=l, r=r, v=v)
 
-heads, final = {}, {}
-for head, y in Y.items():
-    final[head] = trees(head).fit(X, y); dump = final[head].booster_.dump_model()
-    heads[head] = dict(base=0.0, trees=[flatten(k) for k in dump["tree_info"]], a=adjust[head][0], b=adjust[head][1])
+LOGGED = [FEATURES.index(f) for f in ("age_months", "fee", "photos", "story_length")]
+def export(kind, head, y):
+    if kind == "trees":
+        m = trees(head).fit(X, y); out = dict(kind="trees", base=0.0, trees=[flatten(k) for k in m.booster_.dump_model()["tree_info"]]); ask = lambda d: m.predict_proba(d)[:, 1]
+    else:
+        m = logistic().fit(logx(X), y); weights = m[-1].coef_[0] / m[0].scale_
+        out = dict(kind="linear", base=float(m[-1].intercept_[0] - (weights*m[0].mean_).sum()), weights=[float(w) for w in weights], logged=LOGGED); ask = lambda d: m.predict_proba(logx(d))[:, 1]
+    a, b = fit_adjust(raw_score[head][kind], y)
+    return dict(out, a=a, b=b), lambda d: expit(a*logit(ask(d)) + b)
+
+both = {h: {k: export(k, h, y) for k in ("trees", "logistic")} for h, y in Y.items()}
+heads = {h: both[h][best[h]][0] for h in Y}
 
 stamp = datetime.date.today().isoformat()
-model = dict(version=("petfinder-" if REAL else "starter-") + stamp, trainedOn="petfinder" if REAL else "starter", trainedAt=stamp, rows=len(X), features=FEATURES,
+model = dict(version=("petfinder-" if REAL else "starter-") + stamp + "-2", chosen=best, trainedOn="petfinder" if REAL else "starter", trainedAt=stamp, rows=len(X), features=FEATURES,
              metrics={k: round(float(v), 4) for k, v in (METRICS | {f"fee_{k}": v for k, v in FEE.items()} | {f"fund_{k}": v for k, v in BACKTEST.items()}).items()},
              curve=[{k: round(v, 4) for k, v in c.items()} for c in curve(calibrated["home30"], Y["home30"])], heads=heads)
 json.dump(model, open(f"{OUT}/model.json", "w"), separators=(",", ":"))
 
-def by_hand(head, row):
-    s = 0
-    for k in heads[head]["trees"]:
-        i = 0
-        while k["f"][i] >= 0: i = k["l"][i] if row[k["f"][i]] <= k["t"][i] else k["r"][i]
-        s += k["v"][i]
-    return expit(heads[head]["a"]*s + heads[head]["b"])
+def by_hand(m, row):
+    s = m["base"]
+    if m["kind"] == "linear":
+        s += sum(w*(math.log1p(v) if i in m["logged"] else v) for i, (w, v) in enumerate(zip(m["weights"], row)))
+    else:
+        for k in m["trees"]:
+            i = 0
+            while k["f"][i] >= 0: i = k["l"][i] if row[k["f"][i]] <= k["t"][i] else k["r"][i]
+            s += k["v"][i]
+    return expit(m["a"]*s + m["b"])
 
 r = np.random.default_rng(1)
 rows = [[int(r.integers(0, 2)), int(r.integers(0, 140)), int(r.integers(0, 2)), int(r.integers(1, 4)), int(r.integers(1, 4)), int(r.integers(0, 2)), int(r.integers(1, 4)), *map(int, r.integers(0, 2, 3)), int(r.choice([0, 50, 150, 280, 350])), int(r.integers(0, 12)), int(r.integers(0, 1500))] for _ in range(60)]
 frame = pd.DataFrame(rows, columns=FEATURES)
-answers = {h: expit(adjust[h][0]*logit(final[h].predict_proba(frame)[:, 1]) + adjust[h][1]) for h in Y}
-gap = max(abs(by_hand(h, row) - answers[h][i]) for h in Y for i, row in enumerate(rows))
+answers = {h: {k: ask(frame) for k, (_, ask) in kinds.items()} for h, kinds in both.items()}
+gap = max(abs(by_hand(both[h][k][0], row) - answers[h][k][i]) for h in Y for k in ("trees", "logistic") for i, row in enumerate(rows))
 assert gap < 1e-4, gap
 funds = []
 for _ in range(25):
     n = int(r.integers(1, 14)); a = [int(v) for v in r.choice([50, 80, 150, 280, 350], n)]; c = [round(float(v), 3) for v in r.uniform(.05, .8, n)]
     funds.append(dict(amounts=a, chances=c, needed=cash_needed(a, c)))
-json.dump(dict(rows=rows, home30=[float(v) for v in answers["home30"]], wait100=[float(v) for v in answers["wait100"]], funds=funds), open(f"{OUT}/parity.json", "w"))
-print("Saved model.json and parity.json. Largest gap between the exported trees and LightGBM:", f"{gap:.1e}")
+spare = {h: next(k for k in ("trees", "logistic") if k != best[h]) for h in Y}      # the model not chosen, so the website's reader is tested on both kinds
+json.dump(dict(rows=rows, **{h: [float(v) for v in answers[h][best[h]]] for h in Y}, spare={h: dict(model=both[h][k][0], answers=[float(v) for v in answers[h][k]]) for h, k in spare.items()}, funds=funds), open(f"{OUT}/parity.json", "w"), separators=(",", ":"))
+print("Saved model.json and parity.json. Largest gap between the exported files and the models:", f"{gap:.1e}")
 ''')
 md("""
 ## What this does not show
 
 - The records say when a pet was adopted, not why. Nothing here proves that covering a fee causes an adoption. A live trial that covers some pets and not others, chosen at random, would.
+- The fund test adds the effect of covering a fee from the model, because no record of covered pets exists yet. Doubling it is a check, not a measurement.
+- The photo itself is not used, only how many there are.
 - The listings are several years old. Retrain on recent ones before real money depends on the model.
 - Pets adopted in the same month are treated as mostly independent. The busy-month margin is there because that is not quite true.
 

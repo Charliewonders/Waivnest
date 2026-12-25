@@ -11,7 +11,7 @@ function dice(seed: number) {
 }
 
 /** Lets a donor see why the fund can stand behind more fees than it holds, using the fund's own sums. */
-export function Reach({ typicalSen, chance }: { typicalSen: number; chance: number }) {
+export function Reach({ typicalSen, chance, basis }: { typicalSen: number; chance: number; basis: string }) {
   const [amount, setAmount] = useState(5000);
   const id = useId();
   const cash = amount * 100;
@@ -39,7 +39,7 @@ export function Reach({ typicalSen, chance }: { typicalSen: number; chance: numb
           {months.map((m, i) => <rect key={i} x={i * 6} width={4} y={160 - (m / top) * 150} height={(m / top) * 150} rx={1} fill={m <= cash ? 'var(--action)' : 'var(--error)'} />)}
           <line x1={0} x2={600} y1={160 - (cash / top) * 150} y2={160 - (cash / top) * 150} stroke="var(--ink)" strokeWidth={2} />
         </svg>
-        <figcaption className="small muted" style={{ marginTop: 12 }}>Each bar is the fees paid in one of 100 simulated months. The line is the money held, and it was enough in {enough} of them. Based on a typical fee of {rm(typicalSen)} and a {Math.round(chance * 100)}% chance of adoption in 30 days.</figcaption>
+        <figcaption className="small muted" style={{ marginTop: 12 }}>Each bar is the fees paid in one of 100 simulated months. The line is the money held, and it was enough in {enough} of them. Based on a typical fee of {rm(typicalSen)} and a {Math.round(chance * 100)}% chance of adoption in 30 days. {basis}</figcaption>
       </figure>
     </div>
   );

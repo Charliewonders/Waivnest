@@ -8,9 +8,9 @@ import { Icon, type IconName } from './Icon';
 type Action = (state: FormState, data: FormData) => Promise<FormState>;
 
 /** Every form on the site. Shows problems next to the field, moves focus to the first one, and says when it worked. */
-export function Form({ action, children, submit, icon, className = 'form', onDone, compact, plain, once }: {
+export function Form({ action, children, submit, icon, className = 'form', onDone, compact, plain, once, wait }: {
   action: Action; children?: ReactNode | ((s: FormState) => ReactNode); submit: string; icon?: IconName; className?: string;
-  onDone?: (s: FormState) => ReactNode; compact?: boolean; plain?: boolean; once?: boolean;
+  onDone?: (s: FormState) => ReactNode; compact?: boolean; plain?: boolean; once?: boolean; wait?: boolean;
 }) {
   const [answer, run, busy] = useActionState(action, {});
   const [fixed, setFixed] = useState<{ answer: FormState; names: string[] }>({ answer, names: [] });
@@ -30,12 +30,12 @@ export function Form({ action, children, submit, icon, className = 'form', onDon
   return (
     // Sent by hand so that the page keeps what was typed, photos included, when something needs fixing. Works without scripts too.
     <form ref={ref} action={run} className={className} noValidate
-      onSubmit={(e) => { e.preventDefault(); if (busy) return; const data = new FormData(e.currentTarget); startTransition(() => run(data)); }}
+      onSubmit={(e) => { e.preventDefault(); if (busy || wait) return; const data = new FormData(e.currentTarget); startTransition(() => run(data)); }}
       onChange={(e) => { const { name } = e.target as unknown as HTMLInputElement; if (answer.errors?.[name] && !names.includes(name)) setFixed({ answer, names: [...names, name] }); }}>
       {typeof children === 'function' ? children(state) : children}
       {state.problem && <p className="message bad" role="alert"><Icon name="warn" />{state.problem}</p>}
       {state.done && <Success>{state.done}</Success>}
-      <Submit icon={icon} compact={compact} plain={plain} busy={busy}>{submit}</Submit>
+      <Submit icon={icon} compact={compact} plain={plain} busy={busy || wait}>{submit}</Submit>
     </form>
   );
 }
@@ -60,7 +60,7 @@ export function Submit({ children, icon, compact, plain, busy }: { children: Rea
 
 interface FieldProps {
   name: string; label: string; state: FormState; hint?: string; type?: string; value?: string | number; autoComplete?: string; inputMode?: 'numeric' | 'decimal' | 'email' | 'tel';
-  options?: readonly (readonly [string, string])[]; rows?: number; maxLength?: number; accept?: string;
+  options?: readonly (readonly [string, string])[]; rows?: number; maxLength?: number; accept?: string; multiple?: boolean;
 }
 
 /** A labelled text box, long text box, list or file picker. */
@@ -75,7 +75,7 @@ export function Field({ name, label, state, hint, type = 'text', value, options,
       {hint && <p className="hint" id={`${id}-h`}>{hint}</p>}
       {options ? <select {...shared}>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
         : rows ? <textarea {...shared} rows={rows} maxLength={rest.maxLength} />
-        : type === 'file' ? <input id={id} name={name} className="input" type="file" accept={rest.accept} aria-invalid={error ? true : undefined} aria-describedby={about} />
+        : type === 'file' ? <input id={id} name={name} className="input" type="file" accept={rest.accept} multiple={rest.multiple} aria-invalid={error ? true : undefined} aria-describedby={about} />
         : <input {...shared} type={type} {...rest} />}
       {error && <FieldError id={`${id}-e`}>{error}</FieldError>}
     </div>

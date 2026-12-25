@@ -58,6 +58,8 @@ export interface Candidate extends Pledge {
   rescuerId: string;
   /** A donor chose this pet by name. Lower number is earlier. */
   namedAt: number | null;
+  /** Unspent money given for this pet by name. */
+  namedSen: number;
   /** Model chance of still waiting after 100 days. */
   waitRisk: number;
 }
@@ -70,7 +72,11 @@ export function rank(candidates: readonly Candidate[]): Candidate[] {
   );
 }
 
-/** Which pets get a cover next, given the cash held and the covers already open. */
+/**
+ * Which pets get a cover next, given the cash held and the covers already open.
+ * Money given for a pet by name is set aside for it. While that pet waits for
+ * the rest of its fee, no other pet can be covered with it.
+ */
 export function chooseCovers(
   cashSen: number,
   open: readonly (Pledge & { rescuerId: string })[],
@@ -80,11 +86,14 @@ export function chooseCovers(
   const promises: Pledge[] = [...open];
   const perRescuer = new Map<string, number>();
   for (const o of open) perRescuer.set(o.rescuerId, (perRescuer.get(o.rescuerId) ?? 0) + 1);
+  const kept = (c: Candidate) => Math.min(c.namedSen, c.amountSen);
+  let aside = candidates.reduce((sum, c) => sum + kept(c), 0);
   const chosen: Candidate[] = [];
   for (const c of rank(candidates)) {
     if (c.amountSen <= 0) continue;
     if ((perRescuer.get(c.rescuerId) ?? 0) >= RULES.maxOpenPerRescuer) continue;
-    if (!canPromise(cashSen, [...promises, c], stretchAllowed)) continue;
+    if (!canPromise(cashSen - aside + kept(c), [...promises, c], stretchAllowed)) continue;
+    aside -= kept(c);
     promises.push(c);
     perRescuer.set(c.rescuerId, (perRescuer.get(c.rescuerId) ?? 0) + 1);
     chosen.push(c);

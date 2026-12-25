@@ -9,10 +9,10 @@ import { requireUser } from '@/lib/auth';
 import { day } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
-import { improvements } from '@/lib/model';
+import { basis, improvements } from '@/lib/model';
 import { rm } from '@/lib/money';
 import { percent } from '@/lib/percent';
-import { facts, ownPet } from '@/lib/pets';
+import { chanceNow, facts, ownPet } from '@/lib/pets';
 
 export const metadata: Metadata = { title: 'Manage a pet', robots: { index: false } };
 
@@ -52,11 +52,12 @@ export default async function Manage({ params, searchParams }: PageProps<'/desk/
                 <ConfirmForm action={deskAction} fields={{ step: 'choose', id: r.id }} open="Choose this home" title={`Choose ${r.name} for ${pet.name}?`} body="New requests close while you arrange it. You can list the pet again if it does not work out." confirm={`Choose ${r.name}`} />
               </li>))}</ul> : <p className="empty">No requests yet. Share the listing link to bring people here.</p>}</section>}
           {editable && <section className="stack-l"><h2>Change the listing</h2>
-            <PetForm known={{ id: pet.id, name: pet.name, species: pet.species, years: Math.floor(pet.age_months / 12), months: pet.age_months % 12, sex: pet.sex, size: pet.size, coat: pet.coat, mixed: pet.mixed, health: pet.health, vaccinated: pet.vaccinated, dewormed: pet.dewormed, sterilised: pet.sterilised, fee: pet.fee_sen / 100, photos: pet.photo_count, area: pet.area, story: pet.story }} />
+            <PetForm known={{ id: pet.id, name: pet.name, species: pet.species, years: Math.floor(pet.age_months / 12), months: pet.age_months % 12, sex: pet.sex, size: pet.size, coat: pet.coat, mixed: pet.mixed, health: pet.health, vaccinated: pet.vaccinated, dewormed: pet.dewormed, sterilised: pet.sterilised, fee: pet.fee_sen / 100, area: pet.area, story: pet.story }} />
             <ConfirmForm action={deskAction} fields={{ step: 'withdraw', id: pet.id }} open="Remove listing" title={`Remove ${pet.name}’s listing?`} body="It disappears from Waivnest and cannot be brought back. You can list the pet again later." confirm="Remove listing" /></section>}
         </div>
         {pet.status !== 'adopted' && <aside className="panel stack-l">
-          <div className="stack"><h3>{percent(pet.p30)} chance of a home within 30 days</h3><div className="meter"><div className="bar" aria-hidden="true"><span style={{ width: percent(pet.p30) }} /></div></div>
+          <div className="stack"><h3>{percent(chanceNow(pet))} chance of a home within 30 days</h3><div className="meter"><div className="bar" aria-hidden="true"><span style={{ width: percent(chanceNow(pet)) }} /></div></div>
+            <p className="small muted">{basis}</p>
             <p>{pet.cover_sen ? `A cover of ${rm(pet.cover_sen)} is open until ${day(pet.cover_until!)}. The listing cannot be changed while it is open.` : pet.fee_sen ? 'No cover is open yet. Longer expected waits go first.' : 'This pet has no fee, so it needs no cover.'}</p></div>
           {!!ideas.length && pet.status === 'listed' && <div><h3 style={{ marginBottom: 12 }}>What goes with a better chance</h3><dl className="rows">{ideas.map((c) => <div className="row" key={c.text}><dt>{c.text}</dt><dd className="end">{percent(c.home30)}</dd></div>)}</dl></div>}
         </aside>}

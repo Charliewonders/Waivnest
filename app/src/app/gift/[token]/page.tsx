@@ -6,12 +6,13 @@ import { CopyButton, Form } from '@/components/Form';
 import { Icon } from '@/components/Icon';
 import { MoneyPath } from '@/components/MoneyPath';
 import { PrintButton, Refresh } from '@/components/Small';
-import { day } from '@/lib/dates';
+import { DAY, day } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
 import { rm } from '@/lib/money';
 import { checkPending } from '@/lib/payments';
 import { RULES } from '@/lib/rules';
+import { petBySlug } from '@/lib/pets';
 import { giftRef } from '@/lib/service';
 
 export const metadata: Metadata = { title: 'Your gift', robots: { index: false } };
@@ -46,6 +47,8 @@ export default async function GiftPage({ params }: PageProps<'/gift/[token]'>) {
     select u.amount_sen, p.name, p.slug, o.paid_at from waivnest.gift_uses u join waivnest.payouts o on o.id = u.payout_id join waivnest.pets p on p.id = o.pet_id where u.gift_id = ${g.id} order by o.paid_at`;
   const left = g.amount_sen - g.used_sen - g.refunded_sen;
   const covered = !!g.cover_until;
+  const waiting = !covered && g.slug && g.pet_status !== 'adopted' ? await petBySlug(g.slug) : null;
+  const kept = waiting && waiting.named_sen > 0 && g.received_at ? new Date(g.received_at.getTime() + RULES.keepDays * DAY) : null;
   const own = uses.find((u) => u.slug === g.slug);
   const stage = uses.length ? 4 : covered || (!g.pet_id && left > 0) ? 2 : 1;
   const title = g.status === 'refunded' ? `${rm(g.refunded_sen)} was returned to you`
@@ -59,7 +62,7 @@ export default async function GiftPage({ params }: PageProps<'/gift/[token]'>) {
             g.status === 'refunded' ? 'It can take a few days to reach your account.'
             : uses.length ? (left > 0 ? `${rm(left)} is still in the fund, ready for the next adoption.` : 'All of it has been spent on adoption fees.')
             : covered ? `If ${g.name} is adopted by ${day(g.cover_until!)}, the fund pays the fee. If not, your gift covers another pet.`
-            : g.name && g.pet_status !== 'adopted' ? `${g.name} is at the front of the line and gets a cover as soon as the fund can pay the whole fee.`
+            : waiting && kept ? `${rm(waiting.named_sen)} of ${g.name}’s ${rm(Math.min(waiting.fee_sen, RULES.maxCoverSen))} is given so far. Your gift is kept for ${g.name} until ${day(kept)}, then it covers another pet.`
             : 'It is standing behind the pets that are covered now.'}</p>
         </div>
         <div className="actions no-print"><CopyButton text={`${env.siteUrl}/gift/${token}`} label="Copy private link" /><PrintButton /></div>

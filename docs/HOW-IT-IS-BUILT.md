@@ -26,7 +26,7 @@ flowchart LR
 ## The life of a gift
 
 1. **Gift.** A gift counts only after Stripe's signed message, or in the test checkout after the button. The amount and currency must match what was asked for. The same message twice changes nothing.
-2. **Cover.** The fund opens covers for the pets that donors chose, then for those most likely to still be waiting after 100 days. A cover lasts 30 days and is worth the fee, up to RM 350. One rescuer can have three at a time.
+2. **Cover.** The fund opens covers for the pets that donors chose, then for those most likely to still be waiting after 100 days. Money given for a pet by name is kept for that pet for 30 days while others give the rest of its fee. A cover lasts 30 days and is worth the fee, up to RM 350. One rescuer can have three at a time.
 3. **Adoption.** The rescuer chooses a home. Then the rescuer and the adopter both confirm.
 4. **Payout.** The fee is paid from the gifts, those for that pet first, then the oldest. With real money there is a 14-day wait first. The donor's receipt shows which adoption the gift paid for.
 5. **No adoption.** The cover ends and the money covers another pet. If a home has been chosen but not confirmed, the cover gets 14 more days, once.
@@ -35,7 +35,7 @@ Every change to money runs inside one database transaction with one lock, so two
 
 ## How much the fund may promise
 
-Each cover has a chance of being used. From all of them the fund works out every total it might have to pay and how likely each one is. A new cover opens only if the cash held would be enough 99 times in 100, after two safety margins: every chance is raised by a tenth, and one month in five is treated as unusually busy. It never promises more than twice what it holds.
+Each cover has a chance of being used. The fund uses the chance with the fee already covered, which is higher than the one for the listing as it stands. From all of them the fund works out every total it might have to pay and how likely each one is. A new cover opens only if the cash held would be enough 99 times in 100, after two safety margins: every chance is raised by a tenth, and one month in five is treated as unusually busy. It never promises more than twice what it holds.
 
 With real payments on, the fund promises no more than it holds until the model has been trained on real PetFinder.my listings. The code enforces this in `app/src/lib/env.ts`.
 

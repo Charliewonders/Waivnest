@@ -1,24 +1,25 @@
 import 'server-only';
 import { db } from './db';
 import { env } from './env';
-import { outlook, type PetFacts } from './model';
+import { coveredChance, outlook, type PetFacts } from './model';
 
 export interface Pet {
   id: string; code: string; slug: string; owner_id: string; name: string; species: 'dog' | 'cat'; age_months: number;
   sex: PetFacts['sex']; size: PetFacts['size']; coat: PetFacts['coat']; mixed: boolean; health: PetFacts['health'];
   vaccinated: boolean; dewormed: boolean; sterilised: boolean; fee_sen: number; photo_count: number; story: string; area: string;
-  photo_id: string | null; photo_path: string | null; photo_alt: string; photo_credit: string; photo_focus: string; sample: boolean;
+  photo_ids: string[]; photo_path: string | null; photo_alt: string; photo_credit: string; photo_focus: string; sample: boolean;
   review: 'waiting' | 'approved' | 'rejected'; status: 'listed' | 'chosen' | 'adopted' | 'withdrawn';
-  p30: number; p100: number; listed_at: Date; adopted_at: Date | null;
+  p30: number; p30_covered: number; p100: number; named_sen: number; listed_at: Date; adopted_at: Date | null;
   rescuer: string; cover_sen: number | null; cover_until: Date | null;
 }
 
 const columns = () => db()`
   p.id, p.code, p.slug, p.owner_id, p.name, p.species, p.age_months, p.sex, p.size, p.coat, p.mixed, p.health, p.vaccinated, p.dewormed,
-  p.sterilised, p.fee_sen, p.photo_count, p.story, p.area, p.photo_id, p.photo_path, p.photo_alt, p.photo_credit, p.photo_focus, p.sample,
-  p.review, p.status, p.p30, p.p100, p.listed_at, p.adopted_at, u.name as rescuer, c.amount_sen as cover_sen, c.expires_at as cover_until`;
+  p.sterilised, p.fee_sen, p.photo_count, p.story, p.area, p.photo_ids, p.photo_path, p.photo_alt, p.photo_credit, p.photo_focus, p.sample,
+  p.review, p.status, p.p30, p.p30_covered, p.p100, p.listed_at, p.adopted_at, case when c.id is null then coalesce(n.named_sen, 0) else 0 end as named_sen, u.name as rescuer, c.amount_sen as cover_sen, c.expires_at as cover_until`;
 const source = () => db()`
-  waivnest.pets p join waivnest.users u on u.id = p.owner_id left join waivnest.covers c on c.pet_id = p.id and c.status = 'open'`;
+  waivnest.pets p join waivnest.users u on u.id = p.owner_id left join waivnest.covers c on c.pet_id = p.id and c.status = 'open'
+  left join waivnest.named_money n on n.pet_id = p.id`;
 
 /** With real money on, sample pets are never shown. */
 const shown = () => db()`p.review = 'approved' and p.status in ('listed', 'chosen', 'adopted') and (${!env.live} or not p.sample)`;
@@ -65,6 +66,8 @@ export function facts(p: Pick<Pet, 'species' | 'age_months' | 'sex' | 'size' | '
     vaccinated: p.vaccinated, dewormed: p.dewormed, sterilised: p.sterilised, feeSen: p.fee_sen, photoCount: p.photo_count, storyLength: p.story.length,
   };
 }
-export const score = (p: Parameters<typeof facts>[0]) => outlook(facts(p));
+export const score = (p: Parameters<typeof facts>[0]) => ({ ...outlook(facts(p)), covered: coveredChance(facts(p)) });
 
-export const photoUrl = (p: Pick<Pet, 'photo_id' | 'photo_path'>): string | null => p.photo_path ?? (p.photo_id ? `/photo/${p.photo_id}` : null);
+export const photoUrls = (p: Pick<Pet, 'photo_ids' | 'photo_path'>): string[] => (p.photo_path ? [p.photo_path] : p.photo_ids.map((id) => `/photo/${id}`));
+/** The chance to show: once a cover is open, the adopter no longer pays that part of the fee. */
+export const chanceNow = (p: Pick<Pet, 'p30' | 'p30_covered' | 'cover_sen'>): number => (p.cover_sen ? p.p30_covered : p.p30);

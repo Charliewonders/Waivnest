@@ -1,4 +1,5 @@
 import data from './model.json';
+import { RULES } from './rules';
 
 export type Species = 'dog' | 'cat';
 export interface PetFacts {
@@ -18,7 +19,7 @@ export interface PetFacts {
 }
 
 interface Tree { f: number[]; t: number[]; l: number[]; r: number[]; v: number[] }
-interface Head { base: number; trees: Tree[]; a: number; b: number }
+type Head = { base: number; a: number; b: number } & ({ kind: 'trees'; trees: Tree[] } | { kind: 'linear'; weights: number[]; logged: number[] });
 export interface ModelFile {
   version: string;
   trainedOn: 'starter' | 'petfinder';
@@ -31,6 +32,9 @@ export interface ModelFile {
 }
 
 export const model = data as unknown as ModelFile;
+
+/** Said next to every estimate on the site. */
+export const basis = model.trainedOn === 'petfinder' ? 'Worked out from past PetFinder.my listings.' : 'Worked out from practice data, not real pets yet.'
 
 const ORDER = { small: 1, medium: 2, large: 3, short: 1, long: 3, healthy: 1, minor: 2, serious: 3 } as const;
 
@@ -53,9 +57,10 @@ export function toRow(p: PetFacts): number[] {
   ];
 }
 
-function run(head: Head, row: number[]): number {
+export function run(head: Head, row: number[]): number {
   let sum = head.base;
-  for (const tree of head.trees) {
+  if (head.kind === 'linear') head.weights.forEach((w, i) => { sum += w * (head.logged.includes(i) ? Math.log1p(row[i]!) : row[i]!); });
+  else for (const tree of head.trees) {
     let i = 0;
     while (tree.f[i]! >= 0) i = row[tree.f[i]!]! <= tree.t[i]! ? tree.l[i]! : tree.r[i]!;
     sum += tree.v[i]!;
@@ -71,15 +76,18 @@ export function outlookFromRow(row: number[]): Outlook {
 }
 export const outlook = (p: PetFacts): Outlook => outlookFromRow(toRow(p));
 
+/** The chance once the fund has covered the fee. The adopter pays less, so it is never lower, and the fund plans with this one. */
+export const coveredChance = (p: PetFacts): number => Math.max(outlook(p).home30, outlook({ ...p, feeSen: Math.max(0, p.feeSen - RULES.maxCoverSen) }).home30);
+
 export interface Change { text: string; home30: number }
 
 /** What a rescuer could change today, and the outlook if they did. */
 export function improvements(p: PetFacts): Change[] {
   const now = outlook(p).home30;
   const options: [boolean, string, Partial<PetFacts>][] = [
-    [p.photoCount < 5, 'Show 5 photos', { photoCount: 5 }],
+    [p.photoCount < RULES.maxPhotos, `Add photos, up to ${RULES.maxPhotos}`, { photoCount: RULES.maxPhotos }],
     [p.storyLength < 400, 'Write a fuller story, about 80 words', { storyLength: 400 }],
-    [p.feeSen > 0, 'Have the fee covered', { feeSen: 0 }],
+    [p.feeSen > 0, 'Have the fee covered', { feeSen: Math.max(0, p.feeSen - RULES.maxCoverSen) }],
     [!p.dewormed, 'Deworm', { dewormed: true }],
     [!p.vaccinated, 'Vaccinate', { vaccinated: true }],
   ];

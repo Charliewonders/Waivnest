@@ -12,6 +12,7 @@ import { openCheckout } from '@/lib/payments';
 import { savePhoto } from '@/lib/photos';
 import { facts, ownPet, score } from '@/lib/pets';
 import { apply, approve, cancelPayout, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, playEnding, Problem, receiveGift, recordPayout, releaseHome, turnDown } from '@/lib/service';
+import { RULES } from '@/lib/rules';
 import { token } from '@/lib/tokens';
 import { z } from 'zod';
 
@@ -126,12 +127,12 @@ export async function signOutAction(): Promise<void> {
 export async function savePet(_: FormState, data: FormData): Promise<FormState> {
   const user = await requireUser();
   const form = check(petForm, data);
-  const file = data.get('photo');
-  const hasFile = file instanceof File && file.size > 0;
+  const files = data.getAll('pictures').filter((f): f is File => f instanceof File && f.size > 0);
   const id = String(data.get('id') ?? '');
   const extra: Record<string, string> = {};
-  if (form.ok && form.value.years === 0 && form.value.months === 0) extra.months = 'Enter at least 1 month.';
-  if (!id && !hasFile) extra.photo = 'Add a photo of the pet.';
+  if (Number(data.get('years')) === 0 && Number(data.get('months')) === 0) extra.months = 'Enter at least 1 month.';
+  if (!id && !files.length) extra.pictures = 'Add a photo of the pet.';
+  if (files.length > RULES.maxPhotos) extra.pictures = `Choose up to ${RULES.maxPhotos} photos.`;
   if (!form.ok) return { ...form.state, errors: { ...form.state.errors, ...extra } };
   if (Object.keys(extra).length) return { errors: extra, values: Object.fromEntries([...data.entries()].filter((e): e is [string, string] => typeof e[1] === 'string')) };
   const v = form.value;
@@ -139,15 +140,16 @@ export async function savePet(_: FormState, data: FormData): Promise<FormState> 
     await limit('pet', 20, 3600, user.id);
     const old = id ? await ownPet(user.id, uuid(id)) : null;
     if (id && (!old || old.status !== 'listed' || old.cover_sen)) throw new Problem('This listing cannot be changed while it has an open cover or a chosen home.');
-    const photoId = hasFile ? await savePhoto(file as File, user.id) : (old?.photo_id ?? null);
+    const photos = old && !files.length ? old.photo_ids : [];
+    for (const f of files) photos.push(await savePhoto(f, user.id));
     const row = {
       name: v.name, species: v.species, age_months: v.years * 12 + v.months, sex: v.sex, size: v.size, coat: v.coat, mixed: v.mixed, health: v.health,
-      vaccinated: v.vaccinated, dewormed: v.dewormed, sterilised: v.sterilised, fee_sen: v.fee, photo_count: Math.max(1, v.photos), story: v.story,
-      area: v.area ?? user.area, photo_id: photoId, photo_alt: `${v.name}, a ${v.coat}-haired ${v.species}`,
+      vaccinated: v.vaccinated, dewormed: v.dewormed, sterilised: v.sterilised, fee_sen: v.fee, photo_count: photos.length, story: v.story,
+      area: v.area ?? user.area, photo_ids: photos, photo_alt: `${v.name}, a ${v.coat}-haired ${v.species}`,
     };
     const s = score(row);
     const { modelVersion } = await import('@/lib/model').then((m) => ({ modelVersion: m.model.version }));
-    const scored = { ...row, p30: s.home30, p100: s.wait100, model_version: modelVersion };
+    const scored = { ...row, p30: s.home30, p30_covered: s.covered, p100: s.wait100, model_version: modelVersion };
     if (old) {
       // A changed listing is checked again before it is shown to everyone.
       await db()`update waivnest.pets set ${db()({ ...scored, review: 'waiting' })} where id = ${old.id} and owner_id = ${user.id}`;

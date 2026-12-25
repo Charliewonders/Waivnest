@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { age } from '@/lib/dates';
 import { rm } from '@/lib/money';
-import { photoUrl, type Pet } from '@/lib/pets';
+import { photoUrls, type Pet } from '@/lib/pets';
 
 /** Rose shows a fee still to be covered. Green shows a cover. White shows a pet that has gone home. */
 export function FeeTag({ pet }: { pet: Pick<Pet, 'fee_sen' | 'cover_sen' | 'status'> }) {
@@ -14,7 +14,7 @@ export function FeeTag({ pet }: { pet: Pick<Pet, 'fee_sen' | 'cover_sen' | 'stat
 }
 
 export function PetPhoto({ pet, sizes, priority }: { pet: Pet; sizes: string; priority?: boolean }) {
-  const src = photoUrl(pet);
+  const [src] = photoUrls(pet);
   if (!src) return null;
   return <Image src={src} alt={pet.photo_alt} fill sizes={sizes} priority={priority} unoptimized={!pet.photo_path} style={{ objectPosition: pet.photo_focus }} />;
 }

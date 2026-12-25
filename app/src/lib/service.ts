@@ -4,7 +4,7 @@ import { env, stretchAllowed } from './env';
 import { chooseCovers, type Candidate } from './fund';
 import { balance, write } from './ledger';
 import { DAY } from './dates';
-import { model, outlook, type PetFacts } from './model';
+import { coveredChance, model, outlook, type PetFacts } from './model';
 import { RULES } from './rules';
 import { token } from './tokens';
 
@@ -21,7 +21,7 @@ interface OpenCover {
   amount_sen: number;
   expires_at: Date;
   extended: boolean;
-  p30: number;
+  p30_covered: number;
   owner_id: string;
   chosen: boolean;
 }
@@ -36,7 +36,7 @@ const CHOSEN_CHANCE = 0.97;
 export async function syncFund(tx: Tx): Promise<void> {
   const now = new Date();
   let open = await tx<OpenCover[]>`
-    select c.id, c.pet_id, p.code, c.amount_sen, c.expires_at, c.extended, p.p30, p.owner_id,
+    select c.id, c.pet_id, p.code, c.amount_sen, c.expires_at, c.extended, p.p30_covered, p.owner_id,
       exists (select 1 from waivnest.applications a where a.pet_id = p.id and a.status = 'chosen') as chosen
     from waivnest.covers c join waivnest.pets p on p.id = c.pet_id
     where c.status = 'open' order by c.opened_at`;
@@ -55,31 +55,25 @@ export async function syncFund(tx: Tx): Promise<void> {
   const [due] = await tx<{ sum: string }[]>`select coalesce(sum(amount_sen), 0) as sum from waivnest.payouts where status = 'due'`;
   const cash = (await balance(tx)) - Number(due!.sum);
 
-  const pets = await tx<{ id: string; code: string; owner_id: string; fee_sen: number; p30: number; p100: number; named_at: Date | null }[]>`
-    with last_end as (
-      select pet_id, max(closed_at) as at from waivnest.covers where status = 'expired' group by pet_id
-    )
-    select p.id, p.code, p.owner_id, p.fee_sen, p.p30, p.p100, (
-      select min(g.received_at) from waivnest.gifts g
-      where g.pet_id = p.id and g.status = 'received' and g.used_sen + g.refunded_sen < g.amount_sen
-        and (e.at is null or g.received_at > e.at)
-    ) as named_at
-    from waivnest.pets p left join last_end e on e.pet_id = p.id
+  const pets = await tx<{ id: string; code: string; owner_id: string; fee_sen: number; p30_covered: number; p100: number; named_at: Date | null; named_sen: number }[]>`
+    select p.id, p.code, p.owner_id, p.fee_sen, p.p30_covered, p.p100, n.named_at, coalesce(n.named_sen, 0) as named_sen
+    from waivnest.pets p left join waivnest.named_money n on n.pet_id = p.id
     where p.status in ('listed', 'chosen') and p.fee_sen > 0
-      and (p.review = 'approved' or (${!env.live} and p.review = 'waiting'))
+      and (p.review = 'approved' or (${!env.live} and p.review = 'waiting' and n.named_sen >= least(p.fee_sen, ${RULES.maxCoverSen})))
       and not exists (select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'open')
-      and (e.at is null or e.at < now() - make_interval(days => ${RULES.coverDays}) or exists (
-        select 1 from waivnest.gifts g where g.pet_id = p.id and g.status = 'received' and g.used_sen + g.refunded_sen < g.amount_sen and g.received_at > e.at))`;
+      and (n.named_sen is not null or not exists (
+        select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'expired' and c.closed_at > now() - make_interval(days => ${RULES.coverDays})))`;
 
   const candidates: Candidate[] = pets.map((p) => ({
     id: p.id,
     rescuerId: p.owner_id,
     amountSen: Math.min(p.fee_sen, RULES.maxCoverSen),
-    chance: p.p30,
+    chance: p.p30_covered,
     waitRisk: p.p100,
     namedAt: p.named_at?.getTime() ?? null,
+    namedSen: p.named_sen,
   }));
-  const standing = open.map((o) => ({ amountSen: o.amount_sen, chance: o.chosen ? CHOSEN_CHANCE : o.p30, rescuerId: o.owner_id }));
+  const standing = open.map((o) => ({ amountSen: o.amount_sen, chance: o.chosen ? CHOSEN_CHANCE : o.p30_covered, rescuerId: o.owner_id }));
 
   for (const c of chooseCovers(cash, standing, candidates, stretchAllowed)) {
     await tx`insert into waivnest.covers (pet_id, amount_sen, expires_at)
@@ -233,7 +227,7 @@ export const confirmAsAdopter = (link: string): Promise<boolean> =>
     return confirm(tx, a.id, 'adopter');
   });
 
-/** Records a payout and matches it to the gifts that paid for it: gifts that named the pet first, then the oldest. */
+/** Records a payout and matches it to the gifts that paid for it: gifts for this pet first, then the oldest, and money kept for another pet last. */
 async function settle(tx: Tx, payoutId: string, reference: string): Promise<void> {
   const [p] = await tx<{ amount_sen: number; pet_id: string; code: string; due_at: Date }[]>`
     select o.amount_sen, o.pet_id, p.code, o.due_at from waivnest.payouts o join waivnest.pets p on p.id = o.pet_id
@@ -246,8 +240,11 @@ async function settle(tx: Tx, payoutId: string, reference: string): Promise<void
   }
   let left = p.amount_sen;
   const gifts = await tx<{ id: string; free: number }[]>`
-    select id, amount_sen - used_sen - refunded_sen as free from waivnest.gifts
-    where status = 'received' and used_sen + refunded_sen < amount_sen order by (pet_id = ${p.pet_id}) desc nulls last, received_at, id for update`;
+    select g.id, g.amount_sen - g.used_sen - g.refunded_sen as free from waivnest.gifts g
+    where g.status = 'received' and g.used_sen + g.refunded_sen < g.amount_sen
+    order by (g.pet_id = ${p.pet_id}) desc nulls last, (g.received_at > now() - make_interval(days => ${RULES.keepDays}) and exists (
+      select 1 from waivnest.pets o where o.id = g.pet_id and o.status in ('listed', 'chosen') and not exists (select 1 from waivnest.covers c where c.pet_id = o.id and c.status = 'open')
+    )), g.received_at, g.id for update of g`;
   for (const g of gifts) {
     if (left === 0) break;
     const part = Math.min(left, g.free);
@@ -316,8 +313,9 @@ async function rescore(tx: Tx): Promise<void> {
     select id, species, age_months as "ageMonths", sex, size, coat, mixed, health, vaccinated, dewormed, sterilised, fee_sen as "feeSen", photo_count as "photoCount", story
     from waivnest.pets where model_version <> ${model.version} and status in ('listed', 'chosen')`;
   for (const { id, story, ...rest } of pets) {
-    const o = outlook({ ...rest, storyLength: story.length });
-    await tx`update waivnest.pets set p30 = ${o.home30}, p100 = ${o.wait100}, model_version = ${model.version} where id = ${id}`;
+    const pet = { ...rest, storyLength: story.length };
+    const o = outlook(pet);
+    await tx`update waivnest.pets set p30 = ${o.home30}, p30_covered = ${coveredChance(pet)}, p100 = ${o.wait100}, model_version = ${model.version} where id = ${id}`;
   }
   await tx`insert into waivnest.settings (key, value) values ('model', ${model.version}) on conflict (key) do update set value = excluded.value`;
 }
@@ -336,7 +334,7 @@ export async function upkeep(): Promise<void> {
     await tx`update waivnest.applications set status = 'declined' where status = 'new' and created_at < now() - interval '180 days'`;
     await tx`update waivnest.applications set name = 'Removed', contact = 'Removed', message = ''
       where status in ('adopted', 'declined', 'withdrawn') and created_at < now() - interval '90 days' and contact <> 'Removed'`;
-    await tx`delete from waivnest.photos f where created_at < now() - interval '1 day' and not exists (select 1 from waivnest.pets p where p.photo_id = f.id)`;
+    await tx`delete from waivnest.photos f where created_at < now() - interval '1 day' and not exists (select 1 from waivnest.pets p where f.id = any(p.photo_ids))`;
     await tx`update waivnest.gifts set status = 'failed' where status = 'pending' and created_at < now() - interval '2 days'`;
     await tx`delete from waivnest.sessions where expires_at < now()`;
     await tx`delete from waivnest.rate_limits where slot < ${Math.floor(Date.now() / 1000) - 172_800}`;

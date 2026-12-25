@@ -1,6 +1,6 @@
 # Notebook
 
-`waivnest.ipynb` trains the model, tests it on rescuers it never saw, checks the chances, estimates what a fee does, back-tests the fund and writes the file the website runs.
+`waivnest.ipynb` compares three models on rescuers they never saw, chooses one by a rule set in advance, checks the chances, estimates what a fee does, back-tests the fund and writes the file the website runs.
 
 ## Run it on Kaggle with the real data
 

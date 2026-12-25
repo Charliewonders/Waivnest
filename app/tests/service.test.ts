@@ -10,7 +10,7 @@ let rescuer = '', other = '';
 
 async function addPet(over: Record<string, unknown> = {}): Promise<string> {
   const code = Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)]).join('');
-  const [p] = await sql<{ id: string }[]>`insert into waivnest.pets ${sql({ code, slug: code.toLowerCase(), owner_id: rescuer, name: 'Kopi', species: 'dog', age_months: 48, sex: 'male', size: 'medium', coat: 'short', health: 'healthy', fee_sen: 28000, p30: 0.4, p100: 0.4, model_version: 'x', review: 'approved', ...over })} returning id`;
+  const [p] = await sql<{ id: string }[]>`insert into waivnest.pets ${sql({ code, slug: code.toLowerCase(), owner_id: rescuer, name: 'Kopi', species: 'dog', age_months: 48, sex: 'male', size: 'medium', coat: 'short', health: 'healthy', fee_sen: 28000, p30: 0.4, p30_covered: Math.max(0.4, Number(over.p30 ?? 0)), p100: 0.4, model_version: 'x', review: 'approved', ...over })} returning id`;
   return p!.id;
 }
 const gift = async (amountSen: number, petId: string | null = null) => {
@@ -96,6 +96,36 @@ describe('a gift, from start to finish', () => {
     await gift(15000, pet); expect(await open()).toHaveLength(0);
     await gift(13000); expect(await open()).toHaveLength(1);
     await sound();
+  });
+});
+
+describe('money given for one pet by name', () => {
+  it('waits for that pet, is never spent on a cheaper one, and moves on after 30 days', async () => {
+    const miso = await addPet({ fee_sen: 18000 });
+    const cheap = await addPet({ fee_sen: 4000, owner_id: other });
+    await gift(2000, miso); await gift(4000, miso);
+    expect(await open()).toHaveLength(0);
+    await gift(4000);
+    expect((await open()).map((c) => c.pet_id)).toEqual([cheap]);
+    await gift(12000, miso);
+    expect((await open()).map((c) => c.pet_id).sort()).toEqual([miso, cheap].sort());
+    await sound();
+  });
+  it('is released when the rest of the fee never comes', async () => {
+    const miso = await addPet({ fee_sen: 18000 });
+    const g = await gift(5000, miso);
+    const cheap = await addPet({ fee_sen: 4000, owner_id: other });
+    await s.upkeep(); expect(await open()).toHaveLength(0);
+    await sql`update waivnest.gifts set received_at = now() - interval '31 days' where id = ${g.id}`;
+    await s.upkeep(); expect((await open()).map((c) => c.pet_id)).toEqual([cheap]);
+    await adopt(cheap, other);
+    expect((await sql`select used_sen from waivnest.gifts where id = ${g.id}`)[0]!.used_sen).toBe(4000);
+    await sound();
+  });
+  it('cannot be reached by a new listing that nobody has checked', async () => {
+    await addPet({ fee_sen: 2000, review: 'waiting', owner_id: other });
+    await gift(10000);
+    expect(await open()).toHaveLength(0);
   });
 });
 

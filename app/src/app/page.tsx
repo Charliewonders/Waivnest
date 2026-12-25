@@ -9,6 +9,8 @@ import { Tag3D } from '@/components/Tag3D';
 import { env, stretchAllowed } from '@/lib/env';
 import { rm } from '@/lib/money';
 import { listPets } from '@/lib/pets';
+import { basis } from '@/lib/model';
+import { RULES } from '@/lib/rules';
 import { freshen } from '@/lib/service';
 import { ledgerLines } from '@/lib/stats';
 
@@ -20,8 +22,8 @@ export default async function Home() {
   const next = star && !star.cover_sen ? star : needy;
   const row = pets.filter((p) => p.id !== star?.id && p.status !== 'adopted').slice(0, 4);
   const fees = pets.filter((p) => p.fee_sen > 0);
-  const typical = fees.length ? Math.round(fees.reduce((s, p) => s + p.fee_sen, 0) / fees.length / 1000) * 1000 : 28_000;
-  const chance = fees.length ? fees.reduce((s, p) => s + p.p30, 0) / fees.length : 0.4;
+  const typical = fees.length ? Math.round(fees.reduce((s, p) => s + Math.min(p.fee_sen, RULES.maxCoverSen), 0) / fees.length / 1000) * 1000 : 28_000;
+  const chance = fees.length ? fees.reduce((s, p) => s + p.p30_covered, 0) / fees.length : 0.4;
   return (
     <>
       <section className="hero">
@@ -30,7 +32,7 @@ export default async function Home() {
             <h1>Pay a shelter pet’s adoption fee.</h1>
             <p className="lead">Your money is spent only when the pet goes home. No home in 30 days? It covers another pet.</p>
             <div className="actions">
-              <Link className="button" href={next ? `/give?pet=${next.slug}` : '/give'}>{next ? `Cover ${next.name}’s fee, ${rm(next.fee_sen)}` : 'Give to the fund'}</Link>
+              <Link className="button" href={next ? `/give?pet=${next.slug}` : '/give'}>{next ? `Cover ${next.name}’s fee, ${rm(Math.min(next.fee_sen, RULES.maxCoverSen))}` : 'Give to the fund'}</Link>
               <Link className="link" href="/pets">See all pets <Icon name="arrow" size={20} /></Link>
             </div>
           </div>
@@ -60,7 +62,7 @@ export default async function Home() {
               <p className="lead">Some covered pets are not adopted in time, so their fees are never called on. The fund uses that to cover more pets, and stops where the money would be enough 99 times in 100.</p>
               <Link className="link" href="/how-it-works#fund">See how it is worked out <Icon name="arrow" size={20} /></Link>
             </div>
-            <Reach typicalSen={typical} chance={chance} />
+            <Reach typicalSen={typical} chance={chance} basis={basis} />
           </div>
         </section>
       )}

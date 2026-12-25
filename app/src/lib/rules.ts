@@ -7,6 +7,9 @@ export const RULES = {
   maxGiftSen: 2_500_000,
   maxCoverSen: 35_000,
   maxOpenPerRescuer: 3,
+  /** A gift for a pet by name waits this long for the rest of the fee. The database view named_money uses the same number. */
+  keepDays: 30,
+  maxPhotos: 5,
   /** Chance that the cash held is enough for every fee that falls due. */
   confidence: 0.99,
   /** Never promise more than this many times the cash held, whatever the maths says. */

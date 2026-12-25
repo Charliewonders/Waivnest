@@ -19,7 +19,7 @@ export default function How() {
       <section className="section field" id="fund"><div className="wrap two start">
         <h2>How much the fund can promise</h2>
         <div className="prose">
-          <p>Every covered pet has an estimated chance of being adopted within {RULES.coverDays} days. From those chances the fund works out every possible total it might have to pay, and how likely each one is.</p>
+          <p>Every covered pet has an estimated chance of being adopted within {RULES.coverDays} days. The fund uses the chance with the fee already covered, which is higher, because an adopter then pays less or nothing. From those chances it works out every possible total it might have to pay, and how likely each one is.</p>
           <p>A new cover opens only if the money held would be enough 99 times in 100. Two margins make that stricter: each chance is raised by {Math.round((RULES.stress - 1) * 100)}%, and one month in five is treated as unusually busy.</p>
           <p>Whatever the sums say, the fund never promises more than {RULES.maxStretch} times what it holds. If a payout ever cannot be made on the day, it is first in line for the next gift and no new cover opens until it is paid.</p>
         </div>
@@ -36,7 +36,8 @@ export default function How() {
             <div className="row"><dt>Told apart two pets, one adopted in 30 days and one not</dt><dd className="end">{percent(m.home30_auc!)} of the time</dd></div>
             <div className="row"><dt>Same question, still waiting after 100 days</dt><dd className="end">{percent(m.wait100_auc!)} of the time</dd></div>
             <div className="row"><dt>Average gap between the chance given and what happened</dt><dd className="end">{(m.home30_error! * 100).toFixed(1)} points</dd></div>
-            <div className="row"><dt>Months in a test of {m.fund_months} when the fund ran short</dt><dd className="end">{percent(m.fund_months_short!)}</dd></div>
+            <div className="row"><dt>Months in a test of {m.fund_months} when the fund ran short</dt><dd className="end">{Math.round(m.fund_months_short! * m.fund_months!)}</dd></div>
+            <div className="row"><dt>The same, if covering a fee helped twice as much as we expect</dt><dd className="end">{Math.round(m.fund_months_short_doubled! * m.fund_months!)}</dd></div>
           </dl>
           <p className="small muted">A coin toss would be right 50% of the time. Model {model.version}, {day(model.trainedAt)}.</p>
           <a className="link" href="https://github.com/Charliewonders/Waivnest/tree/main/notebook">Open the notebook <Icon name="arrow" size={20} /></a>

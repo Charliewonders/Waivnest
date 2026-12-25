@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyForm, check, giftForm, petForm } from '@/lib/checks';
 import { canPromise, cashNeeded, chooseCovers, reach, type Candidate } from '@/lib/fund';
-import { improvements, outlook, outlookFromRow, type PetFacts } from '@/lib/model';
+import { coveredChance, improvements, outlook, outlookFromRow, run, type PetFacts } from '@/lib/model';
 import { parseRinggit, rm } from '@/lib/money';
 import { RULES } from '@/lib/rules';
 import { checkSecret, hashSecret, recoveryCode } from '@/lib/tokens';
@@ -16,6 +16,9 @@ describe('the model gives the same answers as the notebook', () => {
       expect(o.home30).toBeCloseTo(parity.home30[i]!, 4);
       expect(o.wait100).toBeCloseTo(Math.min(parity.wait100[i]!, 1 - parity.home30[i]!), 4);
     });
+  });
+  it('for the kind of model that was not chosen, so a retrained file of either kind works', () => {
+    for (const { model, answers } of Object.values(parity.spare)) parity.rows.forEach((row, i) => expect(run(model as never, row)).toBeCloseTo(answers[i]!, 4));
   });
   it('for the cash needed by 25 random funds', () => {
     for (const f of parity.funds) {
@@ -66,10 +69,35 @@ describe('the fund', () => {
     }
   });
   it('puts named pets first, then the longest expected wait, and shares between rescuers', () => {
-    const c = (id: string, rescuerId: string, waitRisk: number, namedAt: number | null = null): Candidate => ({ id, rescuerId, waitRisk, namedAt, amountSen: 10000, chance: 0.4 });
+    const c = (id: string, rescuerId: string, waitRisk: number, namedAt: number | null = null): Candidate => ({ id, rescuerId, waitRisk, namedAt, namedSen: 0, amountSen: 10000, chance: 0.4 });
     const list = [c('a', 'r1', 0.9), c('b', 'r1', 0.8), c('d', 'r1', 0.7), c('e', 'r1', 0.6), c('f', 'r2', 0.1), c('g', 'r2', 0.05, 5)];
     expect(chooseCovers(1_000_000, [], list, false).map((x) => x.id)).toEqual(['g', 'a', 'b', 'd', 'f']);
     expect(chooseCovers(10_000, [], list, false).map((x) => x.id)).toEqual(['g']);
+  });
+});
+
+describe('money given for one pet', () => {
+  const pets: Candidate[] = [
+    { id: 'miso', rescuerId: 'r1', waitRisk: 0.6, namedAt: 1, namedSen: 8000, amountSen: 18000, chance: 0.2 },
+    { id: 'cheap', rescuerId: 'r2', waitRisk: 0.1, namedAt: null, namedSen: 0, amountSen: 4000, chance: 0.2 },
+  ];
+  const ids = (cash: number) => chooseCovers(cash, [], pets, true).map((c) => c.id);
+  it('is never used to cover a cheaper pet while the chosen one waits', () => {
+    expect(ids(8000)).toEqual([]);
+    expect(ids(11999)).toEqual([]);
+    expect(ids(12000)).toEqual(['cheap']);
+    expect(ids(18000)).toEqual(['miso']);
+    expect(ids(22000)).toEqual(['miso', 'cheap']);
+  });
+});
+
+describe('the fund plans for the fee being covered', () => {
+  it('uses a chance that is never below the listed one', () => {
+    for (const feeSen of [0, 5000, 18000, 35000, 60000]) for (const ageMonths of [2, 30, 120]) {
+      const p = { ...pet, feeSen, ageMonths };
+      expect(coveredChance(p)).toBeGreaterThanOrEqual(outlook(p).home30);
+    }
+    expect(coveredChance({ ...pet, feeSen: 35000 })).toBeCloseTo(outlook({ ...pet, feeSen: 0 }).home30, 6);
   });
 });
 

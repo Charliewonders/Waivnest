@@ -18,7 +18,7 @@ export default async function Give({ searchParams }: PageProps<'/give'>) {
       <div className="stack-l">
         <h1>{pet ? `Cover ${pet.name}’s adoption fee` : 'Give to the fund'}</h1>
         {s.cancelled && <p className="message">The payment was cancelled and nothing was taken.</p>}
-        <GiveForm pet={pet ? { id: pet.id, name: pet.name, feeSen: Math.min(pet.fee_sen, RULES.maxCoverSen) } : null} submit="Continue to payment" />
+        <GiveForm pet={pet ? { id: pet.id, name: pet.name, feeSen: Math.min(pet.fee_sen, RULES.maxCoverSen), givenSen: Math.min(pet.named_sen, pet.fee_sen, RULES.maxCoverSen) } : null} submit="Continue to payment" />
         <p className="small muted">
           {env.live ? `You pay ${env.fundHolder} through Stripe. Waivnest never sees your card.` : env.stripeKey ? 'Next is Stripe’s test page. No real money is taken.' : 'Next is a test payment. No card is asked for and no money is taken.'}
         </p>
@@ -26,7 +26,7 @@ export default async function Give({ searchParams }: PageProps<'/give'>) {
       <div className="stack-l">
         {pet && <div className="pet"><div className="photo" style={{ maxWidth: 420 }}><PetPhoto pet={pet} sizes="420px" priority /></div></div>}
         <dl className="facts">
-          {pet && <><dt>Adoption fee</dt><dd>{rm(pet.fee_sen)}</dd></>}
+          {pet && <><dt>Adoption fee</dt><dd>{rm(pet.fee_sen)}</dd>{pet.fee_sen > RULES.maxCoverSen && <><dt>The fund pays up to</dt><dd>{rm(RULES.maxCoverSen)}</dd></>}{pet.named_sen > 0 && <><dt>Given so far</dt><dd>{rm(pet.named_sen)}</dd></>}</>}
           <dt>Spent when</dt><dd>{pet ? `${pet.name} is adopted` : 'a covered pet is adopted'}</dd>
           <dt>Not in {RULES.coverDays} days?</dt><dd>It covers another pet</dd>
           <dt>Our share</dt><dd>None</dd>

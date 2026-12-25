@@ -17,7 +17,7 @@ for (const [i, name] of homes.entries()) {
 let added = 0;
 for (const [i, p] of pets.entries()) {
   const { owner, waited, ...row } = p;
-  const rows = await sql`insert into waivnest.pets ${sql({ ...row, owner_id: owners[owner], sample: true, review: 'approved', p30: 0.5, p100: 0.25, model_version: 'none', listed_at: new Date(Date.now() - waited * 86_400_000), code: `EXMP${'ABCDEFGHJKMN'[Math.floor(i / 8)]}${'23456789'[i % 8]}` })}
+  const rows = await sql`insert into waivnest.pets ${sql({ ...row, owner_id: owners[owner], sample: true, review: 'approved', p30: 0.5, p30_covered: 0.5, p100: 0.25, model_version: 'none', listed_at: new Date(Date.now() - waited * 86_400_000), code: `EXMP${'ABCDEFGHJKMN'[Math.floor(i / 8)]}${'23456789'[i % 8]}` })}
     on conflict (slug) do nothing returning id`;
   added += rows.length;
 }

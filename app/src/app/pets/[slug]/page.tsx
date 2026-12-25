@@ -5,11 +5,12 @@ import { cache } from 'react';
 import { ApplyForm } from '@/components/forms';
 import { CopyButton } from '@/components/Form';
 import { PetPhoto } from '@/components/Pet';
+import { PhotoSet } from '@/components/PhotoSet';
 import { ageOld, day, daysBetween } from '@/lib/dates';
 import { env } from '@/lib/env';
 import { rm } from '@/lib/money';
-import { percent } from '@/lib/model';
-import { petBySlug } from '@/lib/pets';
+import { basis, percent } from '@/lib/model';
+import { chanceNow, petBySlug, photoUrls } from '@/lib/pets';
 import { freshen } from '@/lib/service';
 
 const load = cache(async (slug: string) => {
@@ -38,7 +39,7 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
     <div className="page wrap">
       {pet.review === 'waiting' && <p className="message" style={{ marginBottom: 32 }}>This listing is being checked. Anyone with the link can open it, but it is not in the list of pets yet.</p>}
       <article className="pet-page">
-        <div className="photo" style={{ position: undefined }}><div style={{ position: 'relative', height: '100%' }}><PetPhoto pet={pet} sizes="(min-width: 900px) 560px, 100vw" priority /></div></div>
+        {pet.photo_path ? <div className="photo-set"><div className="photo"><PetPhoto pet={pet} sizes="(min-width: 900px) 560px, 100vw" priority /></div></div> : <PhotoSet urls={photoUrls(pet)} alt={pet.photo_alt} />}
         <div className="stack-l">
           <header className="stack">
             <h1>{pet.name}</h1>
@@ -52,7 +53,7 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
               {pet.cover_sen ? (
                 <p className="lead">A cover is open until {day(pet.cover_until!)}. An adopter pays {left > 0 ? rm(left) : 'nothing'}, and the fund pays the rescuer {rm(pet.cover_sen)}.</p>
               ) : pet.fee_sen > 0 ? (
-                <p className="lead">The adoption fee is {rm(pet.fee_sen)}. Cover it and {pet.name} goes to the front of the line.</p>
+                <p className="lead">The adoption fee is {rm(pet.fee_sen)}{pet.named_sen > 0 ? <>, and {rm(pet.named_sen)} is given so far</> : null}. Cover it and {pet.name} goes to the front of the line.</p>
               ) : <p className="lead">There is no adoption fee for {pet.name}.</p>}
               <div className="actions">
                 {!pet.cover_sen && pet.fee_sen > 0 && <Link className="button" href={`/give?pet=${pet.slug}`}>Cover {pet.name}’s fee</Link>}
@@ -74,9 +75,9 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
 
           {pet.status !== 'adopted' && (
             <section className="panel stack" aria-labelledby="chance">
-              <h2 id="chance" className="name">{percent(pet.p30)} chance of a home within 30 days</h2>
-              <div className="meter"><div className="bar" aria-hidden="true"><span style={{ width: percent(pet.p30) }} /></div></div>
-              <p className="small muted">An estimate from listings with similar facts. {percent(pet.p100)} chance of still waiting after 100 days. <Link href="/how-it-works#estimates">How good is it?</Link></p>
+              <h2 id="chance" className="name">{percent(chanceNow(pet))} chance of a home within 30 days</h2>
+              <div className="meter"><div className="bar" aria-hidden="true"><span style={{ width: percent(chanceNow(pet)) }} /></div></div>
+              <p className="small muted">{basis} {percent(pet.p100)} chance of still waiting after 100 days. <Link href="/how-it-works#estimates">How good is it?</Link></p>
             </section>
           )}
 

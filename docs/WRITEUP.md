@@ -30,21 +30,23 @@ The usual way to use `AdoptionSpeed` is to rank pets by how long they may wait. 
 
 **Tested on new rescuers.** One rescuer often posts many similar pets. Each rescuer is kept on one side of every split, so the score shows how the model does with rescuers it has never seen.
 
-**Facts a rescuer has on day one.** Kind, age, size, coat, health, vaccination, fee, photos and length of the story. Boosted trees are held to two rules: a higher fee may not raise the chance, and more photos may not lower it.
+**Facts a rescuer has on day one.** Kind, age, size, coat, health, vaccination, fee, photos and length of the story. Two rules hold: a higher fee may not raise the chance, and more photos may not lower it.
 
-**Chances that can be trusted.** Scores are corrected on other rescuers' pets and checked in ten groups. On practice data the average gap between the chance given and what happened is 1.2 points. **[real data]**
+**A choice made by rule.** We compare the average, a logistic regression and boosted trees. The one with the lowest log loss on unseen rescuers runs on the website. The notebook also checks whether the words of the story add anything. **[real data]**
+
+**Chances that can be trusted.** Scores are corrected on other rescuers' pets and checked in ten groups. On practice data the average gap between the chance given and what happened is 1.5 points. **[real data]**
 
 **What a fee does.** Pets with a fee differ from pets without one, so we compare like with like, with a doubly robust estimate and a test of how strong a hidden trait would have to be to undo it. This is a pattern in old listings, not proof. **[real data]**
 
-**The fund, tested.** For any set of covers we work out the exact spread of what the fund may have to pay, and hold enough for 99 months in 100. Two margins make it stricter: every chance is raised by a tenth, and one month in five counts as unusually busy. In 400 simulated months on practice data, the fund covered RM 1.28 of fees for each ringgit held and never ran short. **[real data]**
+**The fund, tested.** For any set of covers we work out the exact spread of what the fund may have to pay, and hold enough for 99 months in 100. A covered pet costs its adopter less, so the fund plans with the higher chance that comes with a covered fee. Two margins make it stricter: every chance is raised by a tenth, and one month in five counts as unusually busy. In 400 simulated months on practice data, the fund covered RM 1.23 of fees for each ringgit held and never ran short. With the effect of covering a fee doubled, it ran short in 1 month. **[real data]**
 
 The trained model is a small file of numbers. The website runs it directly, and a test checks that the website and the notebook give the same answers.
 
 ## The product
 
-**For a donor:** choose a pet or let the fund choose, pay, and get a private receipt that updates when the pet goes home.
+**For a donor:** choose a pet or let the fund choose, give all or part of the fee, and get a private receipt that updates when the pet goes home.
 
-**For a rescuer:** list a pet with a photo, see its chance and what goes with a better one, choose a home, confirm, and be paid the fee.
+**For a rescuer:** list a pet with up to five photos, see its chance and what goes with a better one, choose a home, confirm, and be paid the fee.
 
 **For an adopter:** ask for a pet without an account. A private page says whether the fee is covered.
 
