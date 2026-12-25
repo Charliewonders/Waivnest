@@ -111,6 +111,31 @@ describe('money given for one pet by name', () => {
     expect((await open()).map((c) => c.pet_id).sort()).toEqual([miso, cheap].sort());
     await sound();
   });
+  it('gives a fully paid pet its cover, even after adoptions have used up the shared money', async () => {
+    const pets = [];
+    for (let i = 0; i < 9; i++) pets.push(await addPet({ fee_sen: 28000, p30: 0.1, p30_covered: 0.1, owner_id: i % 2 ? rescuer : other }));
+    await gift(60000);
+    const covered = (await open()).map((c) => c.pet_id as string);
+    expect(covered.length * 28000).toBeGreaterThan(60000);
+    for (const id of covered.slice(0, 2)) await adopt(id, (await sql`select owner_id from waivnest.pets where id = ${id}`)[0]!.owner_id);
+    const free = pets.find((p) => !covered.includes(p))!;
+    await gift(28000, free);
+    expect((await open()).map((c) => c.pet_id)).toContain(free);
+    await sound();
+  });
+  it('is kept while the listing is being checked again after an edit', async () => {
+    const tofu = await addPet({ fee_sen: 20000 });
+    await gift(5000, tofu);
+    await sql`update waivnest.pets set review = 'waiting' where id = ${tofu}`;
+    const cheap = await addPet({ fee_sen: 15000, owner_id: other });
+    await gift(10000);
+    expect(await open()).toHaveLength(0);
+    await gift(15000, tofu);
+    expect((await open()).map((c) => c.pet_id)).toEqual([tofu]);
+    await gift(5000);
+    expect((await open()).map((c) => c.pet_id)).toContain(cheap);
+    await sound();
+  });
   it('is released when the rest of the fee never comes', async () => {
     const miso = await addPet({ fee_sen: 18000 });
     const g = await gift(5000, miso);
@@ -224,6 +249,21 @@ describe('estimates', () => {
     const [p] = await sql<{ model_version: string; p30: number }[]>`select model_version, p30 from waivnest.pets where id = ${id}`;
     expect(p!.model_version).not.toBe('none');
     expect(p!.p30).not.toBe(0.5);
+  });
+});
+
+describe('the test site', () => {
+  it('puts example pets back for the next visitor and leaves real listings alone', async () => {
+    const example = await addPet({ sample: true }), left = await addPet({ sample: true, owner_id: other }), listed = await addPet();
+    for (const id of [example, left, listed]) await gift(28000, id);
+    await s.playEnding(example, 'adopted');
+    await sql`update waivnest.pets set adopted_at = now() - interval '11 minutes' where id = ${example}`;
+    await sql`update waivnest.covers set opened_at = now() - interval '3 hours' where status = 'open'`;
+    await s.freshen();
+    expect((await sql`select status from waivnest.pets where id = ${example}`)[0]!.status).toBe('listed');
+    expect((await sql`select status from waivnest.covers where pet_id = ${left} order by opened_at`)[0]!.status).toBe('expired');
+    expect((await open()).map((c) => c.pet_id)).toContain(listed);
+    await sound();
   });
 });
 

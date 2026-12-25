@@ -7,7 +7,7 @@ import { applyForm, check, giftForm, joinForm, messageForm, petForm, recoverForm
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
 import { limit } from '@/lib/limits';
-import { improvements, percent, type Change } from '@/lib/model';
+import { improvements, patterns, percent, type Change } from '@/lib/model';
 import { openCheckout } from '@/lib/payments';
 import { savePhoto } from '@/lib/photos';
 import { facts, ownPet, score } from '@/lib/pets';
@@ -226,7 +226,7 @@ export async function sendMessage(_: FormState, data: FormData): Promise<FormSta
   return done.ok ? { done: 'Your message has been saved for the fund team.' } : { problem: done.problem };
 }
 
-export interface Estimate extends FormState { home30?: number; wait100?: number; changes?: Change[]; summary?: string }
+export interface Estimate extends FormState { home30?: number; wait100?: number; changes?: Change[]; summary?: string; note?: string }
 
 export async function estimate(_: Estimate, data: FormData): Promise<Estimate> {
   const form = check(petForm.omit({ area: true }).extend({ name: z.string().optional(), words: z.coerce.number({ error: 'Enter a number of words.' }).int().min(0, 'Enter 0 or more.').max(2000, 'Enter 2,000 or fewer.') }), data);
@@ -238,5 +238,5 @@ export async function estimate(_: Estimate, data: FormData): Promise<Estimate> {
   pet.storyLength = v.words * 5;
   const { outlook } = await import('@/lib/model');
   const o = outlook(pet);
-  return { home30: o.home30, wait100: o.wait100, changes: improvements(pet), summary: `${percent(o.home30)} chance of a home within 30 days`, values };
+  return { home30: o.home30, wait100: o.wait100, changes: improvements(pet), note: patterns, summary: `${percent(o.home30)} chance of a home within 30 days`, values };
 }

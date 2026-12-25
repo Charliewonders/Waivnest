@@ -73,28 +73,37 @@ export function rank(candidates: readonly Candidate[]): Candidate[] {
 }
 
 /**
- * Which pets get a cover next, given the cash held and the covers already open.
- * Money given for a pet by name is set aside for it. While that pet waits for
- * the rest of its fee, no other pet can be covered with it.
+ * Which pets get a cover next.
+ *
+ * Money given for a pet by name backs that pet alone. A pet whose fee has been
+ * given in full is therefore always covered. For every other pet, only the
+ * missing part comes from the shared money, and that part has to pass the
+ * 99-in-100 test together with what the shared money already stands behind.
+ *
+ * `sharedSen` is the cash left after setting aside all money given by name, and
+ * `open` holds the part of each open cover that the shared money would pay.
  */
 export function chooseCovers(
-  cashSen: number,
+  sharedSen: number,
   open: readonly (Pledge & { rescuerId: string })[],
   candidates: readonly Candidate[],
   stretchAllowed: boolean,
+  sharedLimit = Infinity,
 ): Candidate[] {
-  const promises: Pledge[] = [...open];
+  const promises: Pledge[] = open.filter((o) => o.amountSen > 0);
   const perRescuer = new Map<string, number>();
   for (const o of open) perRescuer.set(o.rescuerId, (perRescuer.get(o.rescuerId) ?? 0) + 1);
-  const kept = (c: Candidate) => Math.min(c.namedSen, c.amountSen);
-  let aside = candidates.reduce((sum, c) => sum + kept(c), 0);
   const chosen: Candidate[] = [];
+  let shared = 0;
   for (const c of rank(candidates)) {
     if (c.amountSen <= 0) continue;
-    if ((perRescuer.get(c.rescuerId) ?? 0) >= RULES.maxOpenPerRescuer) continue;
-    if (!canPromise(cashSen - aside + kept(c), [...promises, c], stretchAllowed)) continue;
-    aside -= kept(c);
-    promises.push(c);
+    const rest = { amountSen: Math.max(0, c.amountSen - c.namedSen), chance: c.chance };
+    if (rest.amountSen > 0) {
+      if (shared >= sharedLimit || (perRescuer.get(c.rescuerId) ?? 0) >= RULES.maxOpenPerRescuer) continue;
+      if (!canPromise(sharedSen, [...promises, rest], stretchAllowed)) continue;
+      promises.push(rest);
+      shared++;
+    }
     perRescuer.set(c.rescuerId, (perRescuer.get(c.rescuerId) ?? 0) + 1);
     chosen.push(c);
   }

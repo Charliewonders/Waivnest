@@ -9,6 +9,10 @@ export const RULES = {
   maxOpenPerRescuer: 3,
   /** A gift for a pet by name waits this long for the rest of the fee. The database view named_money uses the same number. */
   keepDays: 30,
+  /** Test site only: shared money covers this many pets at once, and example pets start again, so every visitor finds some to try. */
+  testSharedCovers: 4,
+  testRelistMinutes: 10,
+  testCoverHours: 2,
   maxPhotos: 5,
   /** Chance that the cash held is enough for every fee that falls due. */
   confidence: 0.99,

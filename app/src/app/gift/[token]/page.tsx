@@ -14,6 +14,7 @@ import { checkPending } from '@/lib/payments';
 import { RULES } from '@/lib/rules';
 import { petBySlug } from '@/lib/pets';
 import { giftRef } from '@/lib/service';
+import { fundState } from '@/lib/stats';
 
 export const metadata: Metadata = { title: 'Your gift', robots: { index: false } };
 
@@ -47,6 +48,7 @@ export default async function GiftPage({ params }: PageProps<'/gift/[token]'>) {
     select u.amount_sen, p.name, p.slug, o.paid_at from waivnest.gift_uses u join waivnest.payouts o on o.id = u.payout_id join waivnest.pets p on p.id = o.pet_id where u.gift_id = ${g.id} order by o.paid_at`;
   const left = g.amount_sen - g.used_sen - g.refunded_sen;
   const covered = !!g.cover_until;
+  const fund = await fundState();
   const waiting = !covered && g.slug && g.pet_status !== 'adopted' ? await petBySlug(g.slug) : null;
   const kept = waiting && waiting.named_sen > 0 && g.received_at ? new Date(g.received_at.getTime() + RULES.keepDays * DAY) : null;
   const own = uses.find((u) => u.slug === g.slug);
@@ -62,14 +64,15 @@ export default async function GiftPage({ params }: PageProps<'/gift/[token]'>) {
             g.status === 'refunded' ? 'It can take a few days to reach your account.'
             : uses.length ? (left > 0 ? `${rm(left)} is still in the fund, ready for the next adoption.` : 'All of it has been spent on adoption fees.')
             : covered ? `If ${g.name} is adopted by ${day(g.cover_until!)}, the fund pays the fee. If not, your gift covers another pet.`
+            : waiting && waiting.named_sen >= Math.min(waiting.fee_sen, RULES.maxCoverSen) ? `The whole fee is given. ${g.name}’s cover opens once the listing has been checked.`
             : waiting && kept ? `${rm(waiting.named_sen)} of ${g.name}’s ${rm(Math.min(waiting.fee_sen, RULES.maxCoverSen))} is given so far. Your gift is kept for ${g.name} until ${day(kept)}, then it covers another pet.`
-            : 'It is standing behind the pets that are covered now.'}</p>
+            : fund.covers ? `It is standing behind ${fund.covers === 1 ? 'the pet' : `the ${fund.covers} pets`} covered now.` : 'It is ready for the next pet that needs a cover.'}</p>
         </div>
         <div className="actions no-print"><CopyButton text={`${env.siteUrl}/gift/${token}`} label="Copy private link" /><PrintButton /></div>
       </header>
       {g.status !== 'refunded' && <MoneyPath level="h2" at={stage} steps={[
         { icon: 'tag', title: 'You gave', text: `${rm(g.amount_sen)} on ${day(g.received_at!)}.` },
-        { icon: 'clock', title: covered || own ? `Cover for ${g.name}` : 'Behind open covers', text: covered ? `Open until ${day(g.cover_until!)}.` : own ? 'Opened and used.' : g.pet_id && stage < 2 ? 'Waiting for enough money.' : 'Ready for the next adoption.' },
+        { icon: 'clock', title: covered || own || waiting ? `Cover for ${g.name}` : 'Behind open covers', text: covered ? `Open until ${day(g.cover_until!)}.` : own ? 'Opened and used.' : g.pet_id && stage < 2 ? 'Waiting for enough money.' : 'Ready for the next adoption.' },
         { icon: 'home', title: uses.length ? uses.map((u) => u.name).join(', ') : 'A pet goes home', text: uses.length ? `Adopted${uses.length > 1 ? ', one after the other' : ''}.` : 'Both sides confirm it.' },
         { icon: 'ledger', title: uses.length ? 'Rescuer paid' : 'The rescuer is paid', text: uses.length ? `${rm(g.used_sen)} of your gift.` : 'This page will show it.' },
       ]} />}
@@ -81,7 +84,7 @@ export default async function GiftPage({ params }: PageProps<'/gift/[token]'>) {
       {!env.live && covered && g.sample && g.pet_status === 'listed' && (
         <section className="panel stack no-print">
           <h2>See what happens next</h2>
-          <p>{g.name} is an example pet, so you can play either ending now instead of waiting {RULES.coverDays} days.</p>
+          <p>{g.name} is an example pet, so you can play either ending now instead of waiting {RULES.coverDays} days. If you leave it, the example starts again after {RULES.testCoverHours} hours.</p>
           <div className="actions">
             <Form action={playAction} submit={`${g.name} is adopted`} compact className=""><input type="hidden" name="pet" value={g.pet_id!} /><input type="hidden" name="ending" value="adopted" /></Form>
             <Form action={playAction} submit="30 days pass" compact plain className=""><input type="hidden" name="pet" value={g.pet_id!} /><input type="hidden" name="ending" value="expired" /></Form>

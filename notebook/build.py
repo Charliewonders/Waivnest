@@ -336,7 +336,7 @@ summary["pets covered per RM 1,000 held"] = 1000*summary.covers/summary.cash
 summary["RM spent per adoption"] = summary.spent/summary.homes
 summary["promised per RM held"] = summary.promised/summary.cash
 summary["months_short, effect doubled"] = doubled.groupby("plan").short.mean()
-BACKTEST = dict(months=400, stretch=float(summary.loc["Waivnest", "promised per RM held"]), months_short=float(summary.loc["Waivnest", "months_short"]),
+BACKTEST = dict(months=400, typical_fee=float(np.minimum(X.fee[paid], MAX_COVER).mean()), typical_chance=float(covered["home30"][paid].mean()), stretch=float(summary.loc["Waivnest", "promised per RM held"]), months_short=float(summary.loc["Waivnest", "months_short"]),
                 months_short_doubled=float(summary.loc["Waivnest", "months_short, effect doubled"]),
                 grant_cost=float(summary.loc["Grant", "RM spent per adoption"]), cover_cost=float(summary.loc["Waivnest", "RM spent per adoption"]))
 print(DATA); summary[["pets covered per RM 1,000 held", "promised per RM held", "RM spent per adoption", "months_short", "months_short, effect doubled"]].round(3)

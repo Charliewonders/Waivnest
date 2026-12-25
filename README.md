@@ -14,11 +14,13 @@ Made for the [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/pe
 
 ## Try it in two minutes
 
-1. Open [a pet](https://waivnest.vercel.app/pets/miso) and press **Cover Miso's fee**.
+1. Open [the pets](https://waivnest.vercel.app/pets), pick one with a fee on its tag, and press the button that covers its fee.
 2. Press **Continue to payment**, then pay in test money. No card is asked for.
-3. On the receipt, press **Miso is adopted** to see the rescuer paid, or **30 days pass** to see the money move on.
+3. On the receipt, play an ending. The pet is adopted and the rescuer is paid, or 30 days pass and the money moves on.
 4. Open the [ledger](https://waivnest.vercel.app/ledger) and press **Check every line**.
 5. Enter a pet of your own on [Estimate a pet's wait](https://waivnest.vercel.app/estimate).
+
+The example pets are shared by everyone. An adopted one comes back after 10 minutes, and a cover left open ends after 2 hours, so there is always one to try.
 
 | | |
 |---|---|
@@ -57,6 +59,8 @@ npm run build
 npm start
 ```
 
+`db:seed` adds the example pets. Leave it out on a site that will take real money.
+
 Open http://localhost:3000. To open the fund desk, create an account on the site, then run `npm run admin -- you@example.com` and go to `/admin`.
 
 ## Check it
@@ -74,7 +78,7 @@ Open http://localhost:3000. To open the fund desk, create an account on the site
 ```
 app/        the website: pages, fund, payments, database, tests
 notebook/   the model, from raw listings to the file the website reads
-docs/       how it is built, payments, security, writeup, demo script, photos
+docs/       how it is built, design, payments, security, writeup, demo script, photos
 ```
 
 ## Licence and credit

@@ -53,7 +53,7 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
               {pet.cover_sen ? (
                 <p className="lead">A cover is open until {day(pet.cover_until!)}. An adopter pays {left > 0 ? rm(left) : 'nothing'}, and the fund pays the rescuer {rm(pet.cover_sen)}.</p>
               ) : pet.fee_sen > 0 ? (
-                <p className="lead">The adoption fee is {rm(pet.fee_sen)}{pet.named_sen > 0 ? <>, and {rm(pet.named_sen)} is given so far</> : null}. Cover it and {pet.name} goes to the front of the line.</p>
+                <p className="lead">The adoption fee is {rm(pet.fee_sen)}{pet.named_sen > 0 ? <>, and {rm(pet.named_sen)} is given so far</> : null}. {pet.named_sen > 0 ? 'Give the rest' : 'Give it'} and {pet.name} gets a cover straight away.</p>
               ) : <p className="lead">There is no adoption fee for {pet.name}.</p>}
               <div className="actions">
                 {!pet.cover_sen && pet.fee_sen > 0 && <Link className="button" href={`/give?pet=${pet.slug}`}>Cover {pet.name}’s fee</Link>}

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Icon } from '@/components/Icon';
 import { MoneyPath } from '@/components/MoneyPath';
 import { day } from '@/lib/dates';
-import { model } from '@/lib/model';
+import { model, patterns } from '@/lib/model';
 import { percent } from '@/lib/percent';
 import { RULES } from '@/lib/rules';
 
@@ -56,7 +56,7 @@ export default function How() {
         <h2>What it does not know</h2>
         <div className="prose">
           <p>The estimates use facts in the listing: kind, age, size, coat, health, vaccinations, fee, photos and the length of the story. They do not see the pet’s temper, the photo itself or who walks in tomorrow.</p>
-          <p>They describe patterns in past listings. They do not prove that covering a fee causes an adoption. Only a trial that covers some pets and not others, picked at random, would show that.</p>
+          <p>{patterns} They do not prove that covering a fee causes an adoption. Only a trial that covers some pets and not others, picked at random, would show that.</p>
           <p><Link className="link" href="/estimate">Try it on a pet of your own <Icon name="arrow" size={20} /></Link></p>
         </div>
       </div></section>

@@ -81,13 +81,19 @@ describe('money given for one pet', () => {
     { id: 'miso', rescuerId: 'r1', waitRisk: 0.6, namedAt: 1, namedSen: 8000, amountSen: 18000, chance: 0.2 },
     { id: 'cheap', rescuerId: 'r2', waitRisk: 0.1, namedAt: null, namedSen: 0, amountSen: 4000, chance: 0.2 },
   ];
-  const ids = (cash: number) => chooseCovers(cash, [], pets, true).map((c) => c.id);
+  const ids = (cash: number) => chooseCovers(cash - 8000, [], pets, true).map((c) => c.id);
   it('is never used to cover a cheaper pet while the chosen one waits', () => {
     expect(ids(8000)).toEqual([]);
     expect(ids(11999)).toEqual([]);
     expect(ids(12000)).toEqual(['cheap']);
     expect(ids(18000)).toEqual(['miso']);
     expect(ids(22000)).toEqual(['miso', 'cheap']);
+  });
+  it('always covers a pet whose fee is given in full, even when the shared money is overstretched', () => {
+    const full = [{ ...pets[0]!, namedSen: 18000 }, pets[1]!];
+    const busy = Array.from({ length: 3 }, () => ({ amountSen: 35000, chance: 0.9, rescuerId: 'r1' }));
+    expect(chooseCovers(0, busy, full, true).map((c) => c.id)).toEqual(['miso']);
+    expect(chooseCovers(-5000, busy, full, false).map((c) => c.id)).toEqual(['miso']);
   });
 });
 

@@ -27,7 +27,7 @@ export function ApplyForm({ petId }: { petId: string }) {
 }
 
 export function GiveForm({ pet, submit }: { pet: { id: string; name: string; feeSen: number; givenSen: number } | null; submit: string }) {
-  const rest = pet ? Math.max(2000, pet.feeSen - pet.givenSen) / 100 : 0;
+  const rest = pet ? (pet.feeSen - pet.givenSen) / 100 : 0;
   const amounts = [...new Set([...(pet ? [rest] : []), 50, 150, 300])].slice(0, 4);
   return (
     <Form action={give} submit={submit} icon="arrow">
@@ -186,7 +186,7 @@ function Pictures({ state, known, onBusy }: { state: FormState; known: boolean; 
   };
   return (
     <div onChange={(e) => void pick(e.target as HTMLInputElement)}>
-      <Field name="pictures" label="Photos" multiple hint={`${known ? 'Choose files only to replace the current ones. ' : ''}Up to ${RULES.maxPhotos}, as JPG, PNG or WebP. The first is shown in the list. More photos often go with a shorter wait.`} type="file" accept="image/jpeg,image/png,image/webp" state={problem ? { errors: { pictures: problem } } : state} />
+      <Field name="pictures" label="Photos" multiple hint={`${known ? 'Choose files only to replace the current ones. ' : ''}Up to ${RULES.maxPhotos}, as JPG, PNG or WebP. The first is shown in the list.`} type="file" accept="image/jpeg,image/png,image/webp" state={problem ? { errors: { pictures: problem } } : state} />
       {shown.length > 0 && <div className="thumbs">{shown.map((u, i) => (
         // eslint-disable-next-line @next/next/no-img-element
         <img key={u} src={u} alt={`Photo ${i + 1} you chose`} onError={() => setShown((all) => all.filter((x) => x !== u))} style={{ aspectRatio: 1, borderRadius: 12 }} />
@@ -243,7 +243,7 @@ export function EstimateForm() {
               <div>
                 <h3 style={{ marginBottom: 12 }}>What goes with a better chance</h3>
                 <dl className="rows">{state.changes.map((c) => <div className="row" key={c.text}><dt>{c.text}</dt><dd className="end">{percent(c.home30)}</dd></div>)}</dl>
-                <p className="small muted" style={{ marginTop: 12 }}>These are patterns in past listings. They do not promise a result.</p>
+                <p className="small muted" style={{ marginTop: 12 }}>{state.note}</p>
               </div>
             )}
           </div>

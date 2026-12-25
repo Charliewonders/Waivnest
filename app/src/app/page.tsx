@@ -9,7 +9,7 @@ import { Tag3D } from '@/components/Tag3D';
 import { env, stretchAllowed } from '@/lib/env';
 import { rm } from '@/lib/money';
 import { listPets } from '@/lib/pets';
-import { basis } from '@/lib/model';
+import { basis, model } from '@/lib/model';
 import { RULES } from '@/lib/rules';
 import { freshen } from '@/lib/service';
 import { ledgerLines } from '@/lib/stats';
@@ -21,9 +21,9 @@ export default async function Home() {
   const needy = pets.find((p) => !p.cover_sen && p.status === 'listed' && p.fee_sen > 0);
   const next = star && !star.cover_sen ? star : needy;
   const row = pets.filter((p) => p.id !== star?.id && p.status !== 'adopted').slice(0, 4);
-  const fees = pets.filter((p) => p.fee_sen > 0);
-  const typical = fees.length ? Math.round(fees.reduce((s, p) => s + Math.min(p.fee_sen, RULES.maxCoverSen), 0) / fees.length / 1000) * 1000 : 28_000;
-  const chance = fees.length ? fees.reduce((s, p) => s + p.p30_covered, 0) / fees.length : 0.4;
+  // The slider uses the pets the fund was tested on, not the example pets.
+  const typical = Math.round(model.metrics.fund_typical_fee! / 10) * 1000;
+  const chance = model.metrics.fund_typical_chance!;
   return (
     <>
       <section className="hero">

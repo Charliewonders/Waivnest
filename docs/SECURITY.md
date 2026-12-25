@@ -19,7 +19,7 @@
 ## What is left
 
 - There is no email yet, so a rescuer who loses both the password and the recovery code needs the fund holder's help. No email also means that new requests show only on the desk.
-- A dishonest rescuer could confirm a false adoption with a friend. New listings are checked by a person, payouts wait 14 days, covers stop at RM 350, and one rescuer can have three. Real money also needs an identity check of each rescuer before the first payout.
+- A dishonest rescuer could confirm a false adoption with a friend. New listings are checked by a person, payouts wait 14 days, covers stop at RM 350, and one rescuer can have three from shared money. Real money also needs an identity check of each rescuer before the first payout.
 - The sign-up form says when an email already has an account. It is limited to six tries an hour.
 - Limits by visitor rely on the address given by Vercel. On other hosts, set the proxy so that visitors cannot send their own `x-forwarded-for`.
 

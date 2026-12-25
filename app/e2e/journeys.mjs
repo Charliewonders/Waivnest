@@ -45,6 +45,23 @@ ok(await see(donor, 'Adoption fee paid for Puteri'), 'the payout is in the publi
 await donor.getByRole('button', { name: 'Check every line' }).click();
 ok(await see(donor, 'lines match, and the money adds up'), 'the ledger checks out in the browser');
 
+// Normal use must never break the main button: spend shared money down, then pay one whole fee.
+const pay = async (path, amount) => {
+  await donor.goto(base + path);
+  if (amount) await donor.getByLabel('Or enter an amount in ringgit').fill(String(amount));
+  await donor.getByRole('button', { name: 'Continue to payment' }).click();
+  await donor.getByRole('button', { name: /in test money/ }).click();
+  await donor.waitForURL(/\/gift\//);
+};
+await pay('/give', 1000);
+ok(await see(donor, 'covered now'), 'a gift to the fund opens covers for several pets');
+await donor.goto(`${base}/pets?cover=needed`);
+const next = (await donor.locator('.pets a.pet').first().getAttribute('href')).split('/').pop();
+await pay(`/give?pet=${next}`);
+ok(await see(donor, '’s fee is covered'), 'paying the whole fee always covers the chosen pet');
+await donor.goto(`${base}/give?pet=puteri`);
+ok(await see(donor, 'Puteri has gone home'), 'a donor is told when the chosen pet no longer needs a gift');
+
 // A rescuer joins, lists a pet with a photo.
 const rescuer = await person('rescuer', { width: 390, height: 844 });
 await rescuer.goto(`${base}/join`);

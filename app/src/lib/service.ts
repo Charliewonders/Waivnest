@@ -24,6 +24,7 @@ interface OpenCover {
   p30_covered: number;
   owner_id: string;
   chosen: boolean;
+  named_sen: number;
 }
 
 /** Once a home is chosen, an adoption is close to certain, so the fund counts nearly the whole fee. */
@@ -36,7 +37,7 @@ const CHOSEN_CHANCE = 0.97;
 export async function syncFund(tx: Tx): Promise<void> {
   const now = new Date();
   let open = await tx<OpenCover[]>`
-    select c.id, c.pet_id, p.code, c.amount_sen, c.expires_at, c.extended, p.p30_covered, p.owner_id,
+    select c.id, c.pet_id, p.code, c.amount_sen, c.expires_at, c.extended, p.p30_covered, p.owner_id, coalesce((select named_sen from waivnest.named_money n where n.pet_id = p.id), 0) as named_sen,
       exists (select 1 from waivnest.applications a where a.pet_id = p.id and a.status = 'chosen') as chosen
     from waivnest.covers c join waivnest.pets p on p.id = c.pet_id
     where c.status = 'open' order by c.opened_at`;
@@ -53,7 +54,11 @@ export async function syncFund(tx: Tx): Promise<void> {
   }
 
   const [due] = await tx<{ sum: string }[]>`select coalesce(sum(amount_sen), 0) as sum from waivnest.payouts where status = 'due'`;
-  const cash = (await balance(tx)) - Number(due!.sum);
+  // Money given by name is set aside for its pet, whatever stage its listing is at, unless the listing was turned down.
+  const [aside] = await tx<{ sum: string }[]>`
+    select coalesce(sum(least(n.named_sen, p.fee_sen, ${RULES.maxCoverSen})), 0) as sum from waivnest.named_money n join waivnest.pets p on p.id = n.pet_id
+    where p.status in ('listed', 'chosen') and p.review <> 'rejected'`;
+  const shared = (await balance(tx)) - Number(due!.sum) - Number(aside!.sum);
 
   const pets = await tx<{ id: string; code: string; owner_id: string; fee_sen: number; p30_covered: number; p100: number; named_at: Date | null; named_sen: number }[]>`
     select p.id, p.code, p.owner_id, p.fee_sen, p.p30_covered, p.p100, n.named_at, coalesce(n.named_sen, 0) as named_sen
@@ -62,7 +67,7 @@ export async function syncFund(tx: Tx): Promise<void> {
       and (p.review = 'approved' or (${!env.live} and p.review = 'waiting' and n.named_sen >= least(p.fee_sen, ${RULES.maxCoverSen})))
       and not exists (select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'open')
       and (n.named_sen is not null or not exists (
-        select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'expired' and c.closed_at > now() - make_interval(days => ${RULES.coverDays})))`;
+        select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'expired' and c.closed_at > now() - (case when p.sample then make_interval(hours => ${RULES.testCoverHours}) else make_interval(days => ${RULES.coverDays}) end)))`;
 
   const candidates: Candidate[] = pets.map((p) => ({
     id: p.id,
@@ -73,9 +78,10 @@ export async function syncFund(tx: Tx): Promise<void> {
     namedAt: p.named_at?.getTime() ?? null,
     namedSen: p.named_sen,
   }));
-  const standing = open.map((o) => ({ amountSen: o.amount_sen, chance: o.chosen ? CHOSEN_CHANCE : o.p30_covered, rescuerId: o.owner_id }));
+  const standing = open.map((o) => ({ amountSen: Math.max(0, o.amount_sen - o.named_sen), chance: o.chosen ? CHOSEN_CHANCE : o.p30_covered, rescuerId: o.owner_id }));
 
-  for (const c of chooseCovers(cash, standing, candidates, stretchAllowed)) {
+  const limit = env.live ? Infinity : RULES.testSharedCovers - standing.filter((o) => o.amountSen > 0).length;
+  for (const c of chooseCovers(shared, standing, candidates, stretchAllowed, limit)) {
     await tx`insert into waivnest.covers (pet_id, amount_sen, expires_at)
       values (${c.id}, ${c.amountSen}, ${new Date(now.getTime() + RULES.coverDays * DAY)})`;
     await write(tx, { kind: 'cover_opened', amount: c.amountSen, pet: pets.find((p) => p.id === c.id)!.code, live: env.live });
@@ -242,9 +248,10 @@ async function settle(tx: Tx, payoutId: string, reference: string): Promise<void
   const gifts = await tx<{ id: string; free: number }[]>`
     select g.id, g.amount_sen - g.used_sen - g.refunded_sen as free from waivnest.gifts g
     where g.status = 'received' and g.used_sen + g.refunded_sen < g.amount_sen
-    order by (g.pet_id = ${p.pet_id}) desc nulls last, (g.received_at > now() - make_interval(days => ${RULES.keepDays}) and exists (
-      select 1 from waivnest.pets o where o.id = g.pet_id and o.status in ('listed', 'chosen') and not exists (select 1 from waivnest.covers c where c.pet_id = o.id and c.status = 'open')
-    )), g.received_at, g.id for update of g`;
+    order by (g.pet_id = ${p.pet_id}) desc nulls last, exists (
+      select 1 from waivnest.named_money n join waivnest.pets o on o.id = n.pet_id
+      where n.pet_id = g.pet_id and o.status in ('listed', 'chosen') and o.review <> 'rejected'
+    ), g.received_at, g.id for update of g`;
   for (const g of gifts) {
     if (left === 0) break;
     const part = Math.min(left, g.free);
@@ -325,8 +332,12 @@ export async function upkeep(): Promise<void> {
   await withFund(async (tx) => {
     await rescore(tx);
     if (!env.live) {
-      await tx`update waivnest.pets set status = 'listed', adopted_at = null, listed_at = now()
-        where sample and status = 'adopted' and adopted_at < now() - interval '1 day'`;
+      await tx`update waivnest.pets set status = 'listed', adopted_at = null
+        where sample and status = 'adopted' and adopted_at < now() - make_interval(mins => ${RULES.testRelistMinutes})`;
+      const ended = await tx<{ code: string; amount_sen: number }[]>`
+        update waivnest.covers c set status = 'expired', closed_at = now() from waivnest.pets p
+        where p.id = c.pet_id and p.sample and p.status = 'listed' and c.status = 'open' and c.opened_at < now() - make_interval(hours => ${RULES.testCoverHours}) returning p.code, c.amount_sen`;
+      for (const e of ended) await write(tx, { kind: 'cover_expired', amount: e.amount_sen, pet: e.code, live: false });
       const waiting = await tx<{ id: string }[]>`select id from waivnest.payouts where status = 'due' order by due_at limit 50`;
       for (const w of waiting) await settle(tx, w.id, 'TEST');
     }
@@ -346,5 +357,9 @@ export async function upkeep(): Promise<void> {
 export async function freshen(): Promise<void> {
   const rows = await db()<{ key: string; value: string }[]>`select key, value from waivnest.settings where key in ('synced_at', 'model')`;
   const now = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  if (now.model !== model.version || !(Date.now() - Date.parse(now.synced_at ?? '') < 3_600_000)) await upkeep();
+  const [over] = env.live ? [] : await db()`
+    select 1 from waivnest.pets p left join waivnest.covers c on c.pet_id = p.id and c.status = 'open'
+    where p.sample and ((p.status = 'adopted' and p.adopted_at < now() - make_interval(mins => ${RULES.testRelistMinutes}))
+      or (p.status = 'listed' and c.opened_at < now() - make_interval(hours => ${RULES.testCoverHours}))) limit 1`;
+  if (over || now.model !== model.version || !(Date.now() - Date.parse(now.synced_at ?? '') < 3_600_000)) await upkeep();
 }

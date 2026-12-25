@@ -33,8 +33,12 @@ export interface ModelFile {
 
 export const model = data as unknown as ModelFile;
 
+const real = data.trainedOn === 'petfinder';
+/** Where the patterns come from, said wherever they are used as advice. */
+export const patterns = real ? 'These are patterns in past listings. They do not promise a result.' : 'These patterns come from practice data that we wrote. They do not describe real pets yet.';
+
 /** Said next to every estimate on the site. */
-export const basis = model.trainedOn === 'petfinder' ? 'Worked out from past PetFinder.my listings.' : 'Worked out from practice data, not real pets yet.'
+export const basis = real ? 'Worked out from past PetFinder.my listings.' : 'Worked out from practice data, not real pets yet.'
 
 const ORDER = { small: 1, medium: 2, large: 3, short: 1, long: 3, healthy: 1, minor: 2, serious: 3 } as const;
 

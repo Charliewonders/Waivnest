@@ -12,11 +12,13 @@ export const metadata: Metadata = { title: 'Give', description: 'Cover a shelter
 export default async function Give({ searchParams }: PageProps<'/give'>) {
   const s = await searchParams;
   const found = typeof s.pet === 'string' ? await petBySlug(s.pet) : null;
-  const pet = found && found.status !== 'adopted' && found.fee_sen > 0 ? found : null;
+  const need = found && found.status !== 'adopted' && !found.cover_sen ? Math.min(found.fee_sen, RULES.maxCoverSen) - found.named_sen : 0;
+  const pet = found && need > 0 ? found : null;
   return (
     <div className="page wrap two start">
       <div className="stack-l">
         <h1>{pet ? `Cover ${pet.name}’s adoption fee` : 'Give to the fund'}</h1>
+        {found && !pet && <p className="message">{found.status === 'adopted' ? `${found.name} has gone home.` : found.fee_sen === 0 ? `${found.name} has no adoption fee.` : `${found.name}’s fee is already given.`} This gift helps the next pet.</p>}
         {s.cancelled && <p className="message">The payment was cancelled and nothing was taken.</p>}
         <GiveForm pet={pet ? { id: pet.id, name: pet.name, feeSen: Math.min(pet.fee_sen, RULES.maxCoverSen), givenSen: Math.min(pet.named_sen, pet.fee_sen, RULES.maxCoverSen) } : null} submit="Continue to payment" />
         <p className="small muted">
