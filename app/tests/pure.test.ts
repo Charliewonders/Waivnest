@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { applyForm, check, giftForm, petForm } from '@/lib/checks';
+import { canPromise, cashNeeded, chooseCovers, reach, type Candidate } from '@/lib/fund';
+import { improvements, outlook, outlookFromRow, type PetFacts } from '@/lib/model';
+import { parseRinggit, rm } from '@/lib/money';
+import { RULES } from '@/lib/rules';
+import { checkSecret, hashSecret, recoveryCode } from '@/lib/tokens';
+import parity from './parity.json';
+
+const pet: PetFacts = { species: 'dog', ageMonths: 48, sex: 'male', size: 'medium', coat: 'short', mixed: true, health: 'healthy', vaccinated: true, dewormed: true, sterilised: true, feeSen: 28000, photoCount: 2, storyLength: 100 };
+
+describe('the model gives the same answers as the notebook', () => {
+  it('for 60 random pets', () => {
+    parity.rows.forEach((row, i) => {
+      const o = outlookFromRow(row);
+      expect(o.home30).toBeCloseTo(parity.home30[i]!, 4);
+      expect(o.wait100).toBeCloseTo(Math.min(parity.wait100[i]!, 1 - parity.home30[i]!), 4);
+    });
+  });
+  it('for the cash needed by 25 random funds', () => {
+    for (const f of parity.funds) {
+      expect(cashNeeded(f.amounts.map((a, i) => ({ amountSen: a * 100, chance: f.chances[i]! })))).toBe(f.needed * 100);
+    }
+  });
+});
+
+describe('estimates', () => {
+  it('never fall when photos are added or the fee drops', () => {
+    for (let n = 0; n < 10; n++) expect(outlook({ ...pet, photoCount: n + 1 }).home30).toBeGreaterThanOrEqual(outlook({ ...pet, photoCount: n }).home30 - 1e-9);
+    for (const f of [50, 150, 280, 500]) expect(outlook({ ...pet, feeSen: 0 }).home30).toBeGreaterThanOrEqual(outlook({ ...pet, feeSen: f * 100 }).home30 - 1e-9);
+  });
+  it('only suggest changes that apply and help', () => {
+    const now = outlook(pet).home30;
+    for (const c of improvements(pet)) expect(c.home30).toBeGreaterThan(now);
+    expect(improvements({ ...pet, photoCount: 9 }).some((c) => c.text.includes('photos'))).toBe(false);
+  });
+});
+
+describe('the fund', () => {
+  const one = { amountSen: 28000, chance: 0.3 };
+  it('needs nothing for no covers and the full fee for one', () => {
+    expect(cashNeeded([])).toBe(0);
+    expect(cashNeeded([one])).toBe(28000);
+  });
+  it('is the exact answer: matches a full count of every outcome', () => {
+    const covers = [{ amountSen: 10000, chance: 0.2 }, { amountSen: 20000, chance: 0.5 }, { amountSen: 30000, chance: 0.1 }, { amountSen: 5000, chance: 0.7 }];
+    const totals: [number, number][] = [];
+    for (let mask = 0; mask < 16; mask++) for (const [share, lift] of [[1 - RULES.busyShare, RULES.stress], [RULES.busyShare, RULES.stress * RULES.busyLift]] as const) {
+      let p: number = share, sum = 0;
+      covers.forEach((c, i) => { const q = Math.min(1, c.chance * lift); if (mask & (1 << i)) { p *= q; sum += c.amountSen; } else p *= 1 - q; });
+      totals.push([sum, p]);
+    }
+    totals.sort((a, b) => a[0] - b[0]);
+    let seen = 0;
+    const want = totals.find(([, p]) => (seen += p) >= 0.99)![0];
+    expect(cashNeeded(covers)).toBe(want);
+  });
+  it('never promises past its limits', () => {
+    expect(canPromise(28000, [one], false)).toBe(true);
+    expect(canPromise(27999, [one], false)).toBe(false);
+    expect(canPromise(27999, [one], true)).toBe(false);
+    for (const cash of [50_000, 200_000, 1_000_000]) {
+      const r = reach(cash, 28000, 0.05);
+      expect(r.promisedSen).toBeLessThanOrEqual(cash * RULES.maxStretch);
+      expect(r.neededSen).toBeLessThanOrEqual(cash);
+    }
+  });
+  it('puts named pets first, then the longest expected wait, and shares between rescuers', () => {
+    const c = (id: string, rescuerId: string, waitRisk: number, namedAt: number | null = null): Candidate => ({ id, rescuerId, waitRisk, namedAt, amountSen: 10000, chance: 0.4 });
+    const list = [c('a', 'r1', 0.9), c('b', 'r1', 0.8), c('d', 'r1', 0.7), c('e', 'r1', 0.6), c('f', 'r2', 0.1), c('g', 'r2', 0.05, 5)];
+    expect(chooseCovers(1_000_000, [], list, false).map((x) => x.id)).toEqual(['g', 'a', 'b', 'd', 'f']);
+    expect(chooseCovers(10_000, [], list, false).map((x) => x.id)).toEqual(['g']);
+  });
+});
+
+describe('money and forms', () => {
+  it('reads and writes ringgit', () => {
+    expect(rm(28000)).toBe('RM\u00a0280'); expect(rm(125050)).toBe('RM\u00a01,250.50');
+    expect(parseRinggit('RM 1,250.50')).toBe(125050);
+    for (const bad of ['', '-5', '1.234', 'abc', '1e5', 'NaN', '9999999']) expect(parseRinggit(bad)).toBeNull();
+  });
+  const form = (o: Record<string, string>) => { const f = new FormData(); Object.entries(o).forEach(([k, v]) => f.set(k, v)); return f; };
+  it('refuses gifts outside the limits', () => {
+    for (const amount of ['19.99', '0', '25000.01', '-20']) expect(check(giftForm, form({ amount })).ok).toBe(false);
+    expect(check(giftForm, form({ amount: '20', pet: '' })).ok).toBe(true);
+  });
+  it('strips hidden characters and keeps passwords out of what is sent back', () => {
+    const r = check(applyForm, form({ pet: crypto.randomUUID(), name: 'A\u202eB\u0000C', contact: '0123456789', home: 'house' }));
+    expect(r.ok && r.value.name).toBe('A B C');
+    const bad = check(petForm, form({ name: '', password: 'secret' }));
+    expect(bad.ok).toBe(false);
+    expect(JSON.stringify(bad)).not.toContain('secret');
+  });
+});
+
+describe('secrets', () => {
+  it('are salted, checked, and never stored as typed', async () => {
+    const [a, b] = await Promise.all([hashSecret('correct horse'), hashSecret('correct horse')]);
+    expect(a).not.toBe(b); expect(a).not.toContain('correct');
+    expect(await checkSecret('correct horse', a)).toBe(true);
+    expect(await checkSecret('wrong horse', a)).toBe(false);
+    expect(await checkSecret('!', '!')).toBe(false);
+  });
+  it('recovery codes are long and unlike each other', () => {
+    const codes = new Set(Array.from({ length: 200 }, recoveryCode));
+    expect(codes.size).toBe(200);
+    for (const c of codes) expect(c).toMatch(/^[A-HJKMNP-Z2-9]{5}(-[A-HJKMNP-Z2-9]{5}){3}$/);
+  });
+});

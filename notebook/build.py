@@ -1,0 +1,380 @@
+"""Builds waivnest.ipynb from the cells below, so the notebook can be reviewed as plain text.
+
+    python build.py            writes waivnest.ipynb
+    python build.py --run      writes it and runs every cell
+"""
+import sys
+import nbformat as nbf
+
+cells = []
+def md(text): cells.append(nbf.v4.new_markdown_cell(text.strip()))
+def code(text): cells.append(nbf.v4.new_code_cell(text.strip("\n")))
+
+md("""
+# Waivnest: adoption fees that are paid only when a pet goes home
+
+A donor pays into a fund. The fund promises to pay the adoption fee of a pet that is likely to be left waiting. The rescuer is paid only if the pet is adopted. If nobody adopts the pet in 30 days, the promise ends and the money moves to another pet.
+
+Because some promises are never called on, the fund can safely promise more than it holds. How much more depends on one number per pet: **the chance it is adopted within 30 days**. This notebook estimates that number, checks how far it can be trusted, and tests the fund on pets the model never saw.
+
+1. Load and check the data
+2. Look at who waits
+3. Predict adoption within 30 days and waiting past 100 days, tested on rescuers the model never saw
+4. Check that the chances mean what they say
+5. Ask what a fee does to adoption speed
+6. Back-test the fund
+7. Cost and income per 1,000 visitors
+8. Export the model the website runs
+""")
+
+md("""
+## 1. Load and check the data
+
+On Kaggle, attach **PetFinder.my - AI Fur Good** with *Add Input*. The notebook finds the file that has an `AdoptionSpeed` column.
+
+Without that file it builds **practice data** so every step still runs. The practice data is random. Its patterns were written by us, so scores on it show that the code works and say nothing about real pets. Every chart and the exported model carry the name of the data used.
+""")
+code('''
+import glob, json, os, math, warnings, datetime
+import numpy as np, pandas as pd, matplotlib.pyplot as plt, lightgbm as lgb
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.model_selection import GroupKFold
+from sklearn.metrics import roc_auc_score, brier_score_loss, log_loss
+
+warnings.filterwarnings("ignore")
+SEED = 7
+rng = np.random.default_rng(SEED)
+OUT = "/kaggle/working" if os.path.isdir("/kaggle/working") else "output"
+os.makedirs(OUT, exist_ok=True)
+GREEN, ROSE, GREY = "#004223", "#d2a08c", "#9aa79f"
+plt.rcParams.update({"figure.figsize": (8, 4), "axes.spines.top": False, "axes.spines.right": False, "font.size": 11})
+
+NEEDED = {"Type","Age","Gender","MaturitySize","FurLength","Breed1","Breed2","Health","Vaccinated","Dewormed",
+          "Sterilized","Fee","PhotoAmt","Description","RescuerID","AdoptionSpeed"}
+
+def find_real():
+    for path in glob.glob("/kaggle/input/**/*.csv", recursive=True):
+        try:
+            if NEEDED <= set(pd.read_csv(path, nrows=1).columns):
+                return path
+        except Exception:
+            pass
+
+def practice(n=9000, rescuers=2400):
+    """Random listings. The effects below are guesses written by us, not findings."""
+    r = np.random.default_rng(SEED)
+    rescuer = r.choice(rescuers, n, p=r.dirichlet(np.full(rescuers, .35)))
+    cat = r.random(n) < .46
+    age = np.clip(np.round(r.lognormal(1.5, 1.15, n)), 0, 180)
+    health = r.choice([1, 2, 3], n, p=[.95, .043, .007])
+    vac, dew = r.random(n) < .40, r.random(n) < .57
+    ster = r.random(n) < np.clip(.06 + age / 90, 0, .7)
+    asks = r.random(n) < .1 + .16 * vac + .05 * (age < 12)
+    fee = np.where(asks, r.choice([20, 50, 80, 100, 150, 200, 250, 280, 300, 350, 500], n), 0)
+    photos = np.clip(r.poisson(3.8, n), 0, 30)
+    words = np.clip(r.lognormal(5.4, .9, n), 0, 4000).astype(int)
+    size, coat, mixed = r.choice([1, 2, 3], n, p=[.23, .69, .08]), r.choice([1, 2, 3], n, p=[.59, .35, .06]), r.random(n) < .75
+    habit = r.normal(0, .55, rescuers)[rescuer]
+    slow = (.42*np.log1p(age) - .10*cat + .35*(health == 2) + .8*(health == 3) - .05*np.minimum(photos, 8)
+            - .18*np.minimum(words, 600)/600 - .15*vac + .28*ster + .22*mixed - .22*(coat == 3) + .0011*fee + habit + r.logistic(0, .9, n))
+    speed = np.digitize(slow, np.quantile(slow, [.027, .233, .503, .72]))
+    return pd.DataFrame(dict(Type=np.where(cat, 2, 1), Age=age, Gender=r.choice([1, 2], n), MaturitySize=size, FurLength=coat,
+        Breed1=np.where(mixed, 307, 141), Breed2=0, Health=health, Vaccinated=np.where(vac, 1, 2), Dewormed=np.where(dew, 1, 2),
+        Sterilized=np.where(ster, 1, 2), Fee=fee, PhotoAmt=photos, Description=["x"*w for w in words], RescuerID=rescuer, AdoptionSpeed=speed))
+
+REAL = find_real()
+raw = pd.read_csv(REAL) if REAL else practice()
+DATA = "PetFinder.my competition data" if REAL else "practice data, not real pets"
+print("Data:", DATA)
+print("Listings:", len(raw), " Rescuers:", raw.RescuerID.nunique())
+print(raw.AdoptionSpeed.value_counts(normalize=True).sort_index().round(3).to_string())
+''')
+
+md("""
+`AdoptionSpeed` runs from 0 (adopted the day it was listed) to 4 (not adopted after 100 days). A cover lasts 30 days, which matches the edge between classes 2 and 3. So the two questions are:
+
+- **home30**: adopted within 30 days (`AdoptionSpeed` 0, 1 or 2)
+- **wait100**: still waiting after 100 days (`AdoptionSpeed` 4)
+""")
+code('''
+FEATURES = ["cat","age_months","male","size","coat","mixed","health","vaccinated","dewormed","sterilised","fee","photos","story_length"]
+
+def features(d):
+    return pd.DataFrame({
+        "cat": (d.Type == 2).astype(int), "age_months": d.Age.astype(float), "male": (d.Gender == 1).astype(int),
+        "size": d.MaturitySize.clip(1, 3), "coat": d.FurLength.clip(1, 3),
+        "mixed": ((d.Breed1 == 307) | (d.Breed2 > 0)).astype(int), "health": d.Health.clip(1, 3),
+        "vaccinated": (d.Vaccinated == 1).astype(int), "dewormed": (d.Dewormed == 1).astype(int),
+        "sterilised": (d.Sterilized == 1).astype(int), "fee": d.Fee.astype(float),
+        "photos": d.PhotoAmt.astype(float), "story_length": d.Description.fillna("").str.len().astype(float)})[FEATURES]
+
+X, groups = features(raw), raw.RescuerID.to_numpy()
+Y = {"home30": (raw.AdoptionSpeed <= 2).astype(int).to_numpy(), "wait100": (raw.AdoptionSpeed == 4).astype(int).to_numpy()}
+assert X.notna().all().all()
+print("Repeated listings (same facts, same rescuer):", int(X.assign(r=groups).duplicated().sum()))
+X.describe().T[["mean", "min", "50%", "max"]].round(1)
+''')
+
+md("## 2. Look at who waits")
+code('''
+fig, ax = plt.subplots(1, 2, figsize=(11, 3.8))
+bands = pd.cut(X.age_months, [-1, 3, 12, 36, 84, 400], labels=["0-3 m", "4-12 m", "1-3 y", "3-7 y", "7 y +"])
+pd.Series(Y["wait100"]).groupby(bands, observed=False).mean().plot.bar(ax=ax[0], color=GREEN, rot=0, xlabel="Age", title="Still waiting after 100 days")
+fees = pd.cut(X.fee, [-1, 0, 100, 200, 5000], labels=["No fee", "RM 1-100", "RM 101-200", "RM 201 +"])
+pd.Series(Y["home30"]).groupby(fees, observed=False).mean().plot.bar(ax=ax[1], color=ROSE, rot=0, xlabel="Adoption fee", title="Adopted within 30 days")
+for a in ax: a.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
+fig.suptitle(DATA, y=1.03, fontsize=9, color=GREY); plt.show()
+''')
+
+md("""
+## 3. Predict, and test on rescuers the model never saw
+
+One rescuer often posts many similar pets. If the same rescuer sits in both training and test, the score looks better than it is. So every fold keeps each rescuer on one side only.
+
+Three models are compared: the average for everyone, a logistic regression, and boosted trees. The trees are held to two common-sense rules: a higher fee may not raise the chance of a quick adoption, and more photos may not lower it.
+""")
+code('''
+FOLDS = list(GroupKFold(5).split(X, groups=groups))
+
+def trees(head):
+    sign = 1 if head == "home30" else -1
+    rule = [0]*len(FEATURES); rule[FEATURES.index("fee")] = -sign; rule[FEATURES.index("photos")] = sign
+    return lgb.LGBMClassifier(n_estimators=140, learning_rate=.045, num_leaves=12, min_child_samples=60, subsample=.8, subsample_freq=1,
+                              colsample_bytree=.8, reg_lambda=5, monotone_constraints=rule, random_state=SEED, verbose=-1, n_jobs=2)
+
+def logistic(): return make_pipeline(StandardScaler(), LogisticRegression(C=.5, max_iter=500))
+def logx(d): return d.assign(age_months=np.log1p(d.age_months), fee=np.log1p(d.fee), story_length=np.log1p(d.story_length), photos=np.log1p(d.photos))
+
+raw_score, table = {}, []
+for head, y in Y.items():
+    p = {k: np.zeros(len(y)) for k in ["average", "logistic", "trees"]}
+    for tr, te in FOLDS:
+        p["average"][te] = y[tr].mean()
+        p["logistic"][te] = logistic().fit(logx(X.iloc[tr]), y[tr]).predict_proba(logx(X.iloc[te]))[:, 1]
+        p["trees"][te] = trees(head).fit(X.iloc[tr], y[tr]).predict_proba(X.iloc[te])[:, 1]
+    raw_score[head] = p
+    for name, q in p.items():
+        table.append(dict(question=head, model=name, AUC=.5 if name == "average" else roc_auc_score(y, q), Brier=brier_score_loss(y, q), log_loss=log_loss(y, q)))
+scores = pd.DataFrame(table).round(4); print(DATA); scores
+''')
+
+md("""
+## 4. Do the chances mean what they say?
+
+The fund uses the chance itself, not just the order. If the model says 40%, about 40 in 100 such pets should be adopted. The scores are corrected with a two-number adjustment, fitted on other rescuers' pets, then checked in ten groups.
+""")
+code('''
+logit = lambda p: np.log(np.clip(p, 1e-6, 1-1e-6) / (1 - np.clip(p, 1e-6, 1-1e-6)))
+expit = lambda z: 1 / (1 + np.exp(-z))
+
+def fit_adjust(p, y):
+    m = LogisticRegression(C=1e6).fit(logit(p).reshape(-1, 1), y); return float(m.coef_[0, 0]), float(m.intercept_[0])
+
+calibrated, adjust = {}, {}
+for head, y in Y.items():
+    p, q = raw_score[head]["trees"], np.zeros(len(y))
+    for tr, te in FOLDS:
+        a, b = fit_adjust(p[tr], y[tr]); q[te] = expit(a*logit(p[te]) + b)
+    calibrated[head], adjust[head] = q, fit_adjust(p, y)
+
+def curve(p, y, k=10):
+    order = np.array_split(np.argsort(p), k)
+    return [dict(predicted=float(p[i].mean()), actual=float(y[i].mean()), n=len(i)) for i in order]
+
+def error(p, y): return sum(c["n"]*abs(c["predicted"]-c["actual"]) for c in curve(p, y)) / len(y)
+
+def interval(p, y, stat, rounds=200):
+    ids = pd.Series(np.arange(len(y))).groupby(groups).apply(np.array).to_list(); r = np.random.default_rng(SEED); vals = []
+    for _ in range(rounds):
+        i = np.concatenate([ids[j] for j in r.integers(0, len(ids), len(ids))]); vals.append(stat(y[i], p[i]))
+    return np.percentile(vals, [2.5, 97.5])
+
+METRICS = {}
+fig, ax = plt.subplots(1, 2, figsize=(10, 4))
+for a, (head, y) in zip(ax, Y.items()):
+    c = curve(calibrated[head], y); a.plot([0, 1], [0, 1], color=GREY, lw=1); a.plot([k["predicted"] for k in c], [k["actual"] for k in c], "o-", color=GREEN)
+    a.set(title=head, xlabel="Chance given", ylabel="Share that happened", xlim=(0, 1), ylim=(0, 1))
+    lo, hi = interval(calibrated[head], y, roc_auc_score)
+    METRICS |= {f"{head}_auc": roc_auc_score(y, calibrated[head]), f"{head}_auc_low": lo, f"{head}_auc_high": hi,
+                f"{head}_brier": brier_score_loss(y, calibrated[head]), f"{head}_brier_average": brier_score_loss(y, raw_score[head]["average"]), f"{head}_error": error(calibrated[head], y)}
+fig.suptitle(DATA, fontsize=9, color=GREY); plt.show()
+print(json.dumps({k: round(v, 4) for k, v in METRICS.items()}, indent=1))
+''')
+
+md("### Where it is weaker\nA single score can hide groups the model serves badly, so the same checks run on each group.")
+code('''
+y, p = Y["home30"], calibrated["home30"]
+cuts = {"dogs": X.cat == 0, "cats": X.cat == 1, "under 1 year": X.age_months < 12, "1 to 7 years": X.age_months.between(12, 84), "over 7 years": X.age_months > 84,
+        "no fee": X.fee == 0, "has a fee": X.fee > 0, "health issue": X.health > 1, "one photo or none": X.photos <= 1}
+pd.DataFrame([dict(group=k, pets=int(m.sum()), really_adopted=y[m].mean(), chance_given=p[m].mean(), AUC=roc_auc_score(y[m], p[m]) if len(set(y[m])) > 1 else np.nan)
+              for k, m in cuts.items() if m.sum() > 30]).round(3)
+''')
+
+md("""
+## 5. What does a fee do to adoption speed?
+
+Pets with a fee differ from pets without one, so comparing the two groups directly is misleading. This step predicts both the outcome and the chance of having a fee, then combines the two (a doubly robust estimate). Pets that could only ever be in one group are left out.
+
+It is still an estimate from past listings, not an experiment. A trait missing from the data, such as pedigree papers, could move it. The last line says how strong such a hidden trait would have to be to explain the result away.
+""")
+code('''
+W = X.drop(columns="fee"); t = (X.fee > 0).astype(int).to_numpy(); y = Y["home30"]
+small = lambda: lgb.LGBMClassifier(n_estimators=90, learning_rate=.05, num_leaves=8, min_child_samples=60, reg_lambda=5, random_state=SEED, verbose=-1, n_jobs=2)
+e, m0, m1 = (np.zeros(len(y)) for _ in range(3))
+for tr, te in FOLDS:
+    e[te] = small().fit(W.iloc[tr], t[tr]).predict_proba(W.iloc[te])[:, 1]
+    for arm, m in ((0, m0), (1, m1)):
+        k = tr[t[tr] == arm]; m[te] = small().fit(W.iloc[k], y[k]).predict_proba(W.iloc[te])[:, 1]
+keep = (e > .05) & (e < .95)
+score = (m0 - m1) + (1-t)*(y-m0)/(1-e) - t*(y-m1)/e
+score = pd.Series(score[keep]); by = score.groupby(groups[keep]).agg(["sum", "size"])
+effect = score.mean(); r = np.random.default_rng(SEED)
+boot = [by.iloc[r.integers(0, len(by), len(by))].sum().pipe(lambda s: s["sum"]/s["size"]) for _ in range(1000)]
+lo, hi = np.percentile(boot, [2.5, 97.5]); base = m1[keep].mean(); rr = max((base+effect)/base, 1e-6); rr = max(rr, 1/rr)
+FEE = dict(effect=float(effect), low=float(lo), high=float(hi), simple_gap=float(y[t == 0].mean() - y[t == 1].mean()), pets=int(keep.sum()), hidden_trait=float(rr + math.sqrt(rr*(rr-1))))
+print(DATA)
+print(f"Simple gap, no fee minus fee: {FEE['simple_gap']:+.1%}")
+print(f"After adjusting:              {effect:+.1%}  (95% range {lo:+.1%} to {hi:+.1%}) on {keep.sum()} comparable pets")
+print(f"A hidden trait would need to be {FEE['hidden_trait']:.1f} times as common in one group, and as strong on adoption, to explain this away.")
+''')
+
+md("""
+## 6. Back-test the fund
+
+`cash_needed` works out the exact spread of total payouts for a set of covers, then finds the sum that is enough 99 times in 100. Two safety margins sit on top: every chance is raised by a tenth, and one month in five is treated as unusually busy.
+
+The test uses only pets the model did not train on. Each round draws a random fund and a random set of pets that have a fee, opens covers, then looks at which pets were really adopted within 30 days. Three ways of giving are compared with the same money:
+
+- **Grant**: pay each fee straight away, adopted or not
+- **Full backing**: pay on adoption, and never promise more than the cash held
+- **Waivnest**: pay on adoption, and promise more while staying 99% safe
+""")
+code('''
+RULES = dict(confidence=.99, max_stretch=2.0, stress=1.1, busy_share=.2, busy_lift=1.3, max_cover=350, step=10)
+
+def spread(amounts, chances, lift):
+    units = [math.ceil(a / RULES["step"]) for a in amounts]; d = np.zeros(sum(units) + 1); d[0] = 1
+    for u, c in zip(units, chances):
+        c = min(1, c*lift); moved = np.zeros_like(d); moved[u:] = d[:len(d)-u]; d = d*(1-c) + moved*c
+    return d
+
+def cash_needed(amounts, chances):
+    if not len(amounts): return 0
+    mix = (1-RULES["busy_share"])*spread(amounts, chances, RULES["stress"]) + RULES["busy_share"]*spread(amounts, chances, RULES["stress"]*RULES["busy_lift"])
+    return int(np.argmax(np.cumsum(mix) >= RULES["confidence"] - 1e-12)) * RULES["step"]
+
+pool = np.where(X.fee > 0)[0]
+def month(cash, r):
+    want = r.choice(pool, 60, replace=False); want = want[np.argsort(-calibrated["wait100"][want])]
+    fee, chance, home = np.minimum(X.fee.to_numpy()[want], RULES["max_cover"]), calibrated["home30"][want], Y["home30"][want]
+    out = {}
+    for plan in ("Grant", "Full backing", "Waivnest"):
+        pick = []
+        for i in range(len(want)):
+            trial = pick + [i]; promised = fee[trial].sum()
+            if promised <= cash or (plan == "Waivnest" and promised <= cash*RULES["max_stretch"] and cash_needed(fee[trial], chance[trial]) <= cash): pick = trial
+        due = (fee[pick]*home[pick]).sum(); spent = fee[pick].sum() if plan == "Grant" else due
+        out[plan] = dict(covers=len(pick), promised=fee[pick].sum(), homes=home[pick].sum(), spent=spent, short=float(due > cash))
+    return out
+
+r = np.random.default_rng(SEED); rounds = []
+for _ in range(400):
+    cash = int(r.choice([500, 1000, 2000, 4000]))
+    for plan, v in month(cash, r).items(): rounds.append(dict(plan=plan, cash=cash, **v))
+rounds = pd.DataFrame(rounds)
+summary = rounds.groupby("plan").agg(covers=("covers", "sum"), homes=("homes", "sum"), promised=("promised", "sum"), spent=("spent", "sum"), cash=("cash", "sum"), months_short=("short", "mean"))
+summary["pets covered per RM 1,000 held"] = 1000*summary.covers/summary.cash
+summary["RM spent per adoption"] = summary.spent/summary.homes
+summary["promised per RM held"] = summary.promised/summary.cash
+BACKTEST = dict(months=400, stretch=float(summary.loc["Waivnest", "promised per RM held"]), months_short=float(summary.loc["Waivnest", "months_short"]),
+                grant_cost=float(summary.loc["Grant", "RM spent per adoption"]), cover_cost=float(summary.loc["Waivnest", "RM spent per adoption"]))
+print(DATA); summary[["pets covered per RM 1,000 held", "promised per RM held", "RM spent per adoption", "months_short"]].round(3)
+''')
+md("""
+`months_short` is the share of months in which the cash held was not enough on the day. The target is 1% or less. When it happens, no rescuer loses the fee: the unpaid part is first in line for the next gift.
+
+The website applies one more rule. When payments are live, it does not promise more than it holds until this test has been run on real PetFinder.my data.
+""")
+
+md("""
+## 7. Cost and income per 1,000 active visitors
+
+Running costs come from the published prices of the services used. Income depends on how many visitors give, which nobody can know before launch, so three cases are shown and labelled as assumptions.
+""")
+code('''
+visitors, gift = 1000, 100   # RM 100 average gift, an assumption
+cases = {"low": .003, "middle": .01, "high": .025}
+card_fee = lambda g: .03*g + 1.00                    # Stripe Malaysia list price for local cards: 3% + RM 1.00
+hosting = {"free plans (up to limits)": 0.0, "paid plans, spread over 10,000 visitors a month": (20 + 25) * 4.2 / 10}
+rows = []
+for name, share in cases.items():
+    n = visitors*share; income = n*gift
+    for plan, cost in hosting.items():
+        rows.append(dict(case=name, share_giving=share, gifts=n, given=income, card_fees=n*card_fee(gift), hosting=cost, reaches_pets=income - n*card_fee(gift) - cost, hosting_plan=plan))
+print("Prediction cost per visitor: RM 0. The model is a small file that runs inside the website."); pd.DataFrame(rows).round(2)
+''')
+
+md("## 8. Export the model the website runs\nThe final trees are trained on every listing and saved as plain numbers, with no listing, photo or rescuer in the file. The website reads the same file, and a test checks that both give the same answers.")
+code('''
+def flatten(tree):
+    f, t, l, r, v = [], [], [], [], []
+    def walk(n):
+        i = len(f)
+        for c in (f, t, l, r, v): c.append(0)
+        if "leaf_value" in n: f[i], v[i] = -1, round(n["leaf_value"], 6)
+        else:
+            f[i], t[i] = n["split_feature"], float(n["threshold"]); l[i] = walk(n["left_child"]); r[i] = walk(n["right_child"])
+        return i
+    walk(tree["tree_structure"]); return dict(f=f, t=t, l=l, r=r, v=v)
+
+heads, final = {}, {}
+for head, y in Y.items():
+    final[head] = trees(head).fit(X, y); dump = final[head].booster_.dump_model()
+    heads[head] = dict(base=0.0, trees=[flatten(k) for k in dump["tree_info"]], a=adjust[head][0], b=adjust[head][1])
+
+stamp = datetime.date.today().isoformat()
+model = dict(version=("petfinder-" if REAL else "starter-") + stamp, trainedOn="petfinder" if REAL else "starter", trainedAt=stamp, rows=len(X), features=FEATURES,
+             metrics={k: round(float(v), 4) for k, v in (METRICS | {f"fee_{k}": v for k, v in FEE.items()} | {f"fund_{k}": v for k, v in BACKTEST.items()}).items()},
+             curve=[{k: round(v, 4) for k, v in c.items()} for c in curve(calibrated["home30"], Y["home30"])], heads=heads)
+json.dump(model, open(f"{OUT}/model.json", "w"), separators=(",", ":"))
+
+def by_hand(head, row):
+    s = 0
+    for k in heads[head]["trees"]:
+        i = 0
+        while k["f"][i] >= 0: i = k["l"][i] if row[k["f"][i]] <= k["t"][i] else k["r"][i]
+        s += k["v"][i]
+    return expit(heads[head]["a"]*s + heads[head]["b"])
+
+r = np.random.default_rng(1)
+rows = [[int(r.integers(0, 2)), int(r.integers(0, 140)), int(r.integers(0, 2)), int(r.integers(1, 4)), int(r.integers(1, 4)), int(r.integers(0, 2)), int(r.integers(1, 4)), *map(int, r.integers(0, 2, 3)), int(r.choice([0, 50, 150, 280, 350])), int(r.integers(0, 12)), int(r.integers(0, 1500))] for _ in range(60)]
+frame = pd.DataFrame(rows, columns=FEATURES)
+answers = {h: expit(adjust[h][0]*logit(final[h].predict_proba(frame)[:, 1]) + adjust[h][1]) for h in Y}
+gap = max(abs(by_hand(h, row) - answers[h][i]) for h in Y for i, row in enumerate(rows))
+assert gap < 1e-4, gap
+funds = []
+for _ in range(25):
+    n = int(r.integers(1, 14)); a = [int(v) for v in r.choice([50, 80, 150, 280, 350], n)]; c = [round(float(v), 3) for v in r.uniform(.05, .8, n)]
+    funds.append(dict(amounts=a, chances=c, needed=cash_needed(a, c)))
+json.dump(dict(rows=rows, home30=[float(v) for v in answers["home30"]], wait100=[float(v) for v in answers["wait100"]], funds=funds), open(f"{OUT}/parity.json", "w"))
+print("Saved model.json and parity.json. Largest gap between the exported trees and LightGBM:", f"{gap:.1e}")
+''')
+md("""
+## What this does not show
+
+- The records say when a pet was adopted, not why. Nothing here proves that covering a fee causes an adoption. A live trial that covers some pets and not others, chosen at random, would.
+- The listings are several years old. Retrain on recent ones before real money depends on the model.
+- Pets adopted in the same month are treated as mostly independent. The busy-month margin is there because that is not quite true.
+
+Data credit: PetFinder.my. Code: MIT. Text: CC BY 4.0.
+""")
+
+nb = nbf.v4.new_notebook(cells=cells, metadata={"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}, "language_info": {"name": "python"}})
+for i, c in enumerate(nb.cells): c["id"] = f"cell-{i:02d}"
+if "--run" in sys.argv:
+    from nbclient import NotebookClient
+    NotebookClient(nb, timeout=600).execute()
+nbf.write(nb, "waivnest.ipynb")
+print("waivnest.ipynb written,", len(cells), "cells")

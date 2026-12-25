@@ -1,0 +1,28 @@
+import { rm } from './money';
+import { RULES } from './rules';
+
+export const UPDATED = '2026-12-25';
+
+export const QUESTIONS = [
+  { q: 'When is my money spent?', a: `When a pet with a cover is adopted. Until then it stays in the fund. If the pet is not adopted within ${RULES.coverDays} days, the cover ends and the money can stand behind another pet.` },
+  { q: 'Who gets paid?', a: `The rescuer or shelter that cared for the pet, for the amount of the adoption fee, up to ${rm(RULES.maxCoverSen)}. The adopter pays only what is left of the fee, if anything.` },
+  { q: 'How do you know the adoption happened?', a: `Both sides confirm it: the rescuer from their account and the adopter from their private link. With real payments there is also a wait of ${RULES.payoutHoldDays} days before the rescuer is paid, in case the pet comes back.` },
+  { q: 'Can I choose the pet?', a: 'Yes. A pet chosen by a donor goes to the front of the line for a cover. If that pet already has one, or is adopted first, your gift helps the next pet.' },
+  { q: 'How are the other pets chosen?', a: 'By the estimated chance of still waiting after 100 days. Pets likely to wait longest come first. One rescuer can have three open covers at a time, so the fund is shared.' },
+  { q: 'Can the fund promise more than it holds?', a: 'A little more, because not every covered pet is adopted within the 30 days. The fund works out the sum that would be enough 99 times in 100 and never promises past that. With real payments it does not promise more than it holds until the estimates have been trained on real PetFinder.my listings.' },
+  { q: 'What happens in the one month in a hundred?', a: 'No fee is lost. A fee the fund cannot pay that day is first in line for the next gift, and no new cover opens until it is paid.' },
+  { q: 'Do you keep a share of my gift?', a: 'No. Card companies take their fee from the fund holder. Waivnest takes nothing.' },
+  { q: 'Can I get my gift back?', a: 'Write to us within 14 days. Money that has not paid an adoption fee yet can be returned.' },
+] as const;
+
+export const PLACES = [
+  { href: '/pets', title: 'Pets', note: 'Every pet on Waivnest', words: 'dogs cats list adopt' },
+  { href: '/give', title: 'Give', note: 'Cover an adoption fee', words: 'donate donation gift pay money card' },
+  { href: '/ledger', title: 'Ledger', note: 'Every gift, cover and payout', words: 'records proof transparency download' },
+  { href: '/how-it-works', title: 'How it works', note: 'Covers, the fund and the estimates', words: 'model accuracy reserve explain' },
+  { href: '/estimate', title: 'Estimate a pet’s wait', note: 'Enter a pet and see its chances', words: 'predict prediction model listing photos' },
+  { href: '/rescuers', title: 'For rescuers', note: 'List a pet and be paid the fee', words: 'shelter list signup join' },
+  { href: '/help', title: 'Help', note: 'Questions and contact', words: 'contact faq support message' },
+  { href: '/privacy', title: 'Privacy', note: 'What is stored and for how long', words: 'cookies data' },
+  { href: '/terms', title: 'Terms', note: 'The rules for giving and listing', words: 'conditions refund' },
+] as const;

@@ -1,0 +1,38 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { GiveForm } from '@/components/forms';
+import { PetPhoto } from '@/components/Pet';
+import { env } from '@/lib/env';
+import { rm } from '@/lib/money';
+import { petBySlug } from '@/lib/pets';
+import { RULES } from '@/lib/rules';
+
+export const metadata: Metadata = { title: 'Give', description: 'Cover a shelter pet’s adoption fee. The money is spent only when the pet goes home.', alternates: { canonical: '/give' } };
+
+export default async function Give({ searchParams }: PageProps<'/give'>) {
+  const s = await searchParams;
+  const found = typeof s.pet === 'string' ? await petBySlug(s.pet) : null;
+  const pet = found && found.status !== 'adopted' && found.fee_sen > 0 ? found : null;
+  return (
+    <div className="page wrap two start">
+      <div className="stack-l">
+        <h1>{pet ? `Cover ${pet.name}’s adoption fee` : 'Give to the fund'}</h1>
+        {s.cancelled && <p className="message">The payment was cancelled and nothing was taken.</p>}
+        <GiveForm pet={pet ? { id: pet.id, name: pet.name, feeSen: Math.min(pet.fee_sen, RULES.maxCoverSen) } : null} submit="Continue to payment" />
+        <p className="small muted">
+          {env.live ? `You pay ${env.fundHolder} through Stripe. Waivnest never sees your card.` : env.stripeKey ? 'Next is Stripe’s test page. No real money is taken.' : 'Next is a test payment. No card is asked for and no money is taken.'}
+        </p>
+      </div>
+      <div className="stack-l">
+        {pet && <div className="pet"><div className="photo" style={{ maxWidth: 420 }}><PetPhoto pet={pet} sizes="420px" priority /></div></div>}
+        <dl className="facts">
+          {pet && <><dt>Adoption fee</dt><dd>{rm(pet.fee_sen)}</dd></>}
+          <dt>Spent when</dt><dd>{pet ? `${pet.name} is adopted` : 'a covered pet is adopted'}</dd>
+          <dt>Not in {RULES.coverDays} days?</dt><dd>It covers another pet</dd>
+          <dt>Our share</dt><dd>None</dd>
+        </dl>
+        {pet && <p><Link href="/give">Give to the fund instead</Link></p>}
+      </div>
+    </div>
+  );
+}

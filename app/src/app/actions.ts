@@ -1,0 +1,242 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { join, recover, requireAdmin, requireUser, signIn, signOut } from '@/lib/auth';
+import { applyForm, check, giftForm, joinForm, messageForm, petForm, recoverForm, signInForm, type FormState } from '@/lib/checks';
+import { db } from '@/lib/db';
+import { env } from '@/lib/env';
+import { limit } from '@/lib/limits';
+import { improvements, percent, type Change } from '@/lib/model';
+import { openCheckout } from '@/lib/payments';
+import { savePhoto } from '@/lib/photos';
+import { facts, ownPet, score } from '@/lib/pets';
+import { apply, cancelPayout, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, playEnding, Problem, receiveGift, recordPayout, releaseHome } from '@/lib/service';
+import { token } from '@/lib/tokens';
+import { z } from 'zod';
+
+const TROUBLE = 'Something went wrong on our side and nothing was changed. Try again in a minute.';
+
+/** Turns expected problems into a sentence on the page and hides everything else. */
+async function attempt<T>(work: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; problem: string }> {
+  try {
+    return { ok: true, value: await work() };
+  } catch (e) {
+    if (e instanceof Problem) return { ok: false, problem: e.message };
+    console.error(e);
+    return { ok: false, problem: TROUBLE };
+  }
+}
+const uuid = (v: unknown): string => {
+  const r = z.uuid().safeParse(v);
+  if (!r.success) throw new Problem('This page is out of date. Reload it and try again.');
+  return r.data;
+};
+
+function tags(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of new URLSearchParams(text)) {
+    if (/^utm_(source|medium|campaign|content|term)$/.test(k) && /^[\w .+-]{1,80}$/.test(v)) out[k] = v;
+  }
+  return out;
+}
+
+export async function give(_: FormState, data: FormData): Promise<FormState> {
+  const form = check(giftForm, data);
+  if (!form.ok) return form.state;
+  const done = await attempt(async () => {
+    await limit('gift', 20, 3600);
+    const gift = await createGift({ amountSen: form.value.amount, petId: form.value.pet, donorName: form.value.name, utm: tags(form.value.utm) });
+    if (gift.provider === 'test') return `/pay/${gift.token}`;
+    const [pet] = form.value.pet ? await db()<{ name: string }[]>`select name from waivnest.pets where id = ${form.value.pet}` : [];
+    return openCheckout({ ...gift, amountSen: form.value.amount, petName: pet?.name ?? null });
+  });
+  if (!done.ok) return { problem: done.problem, values: { amount: String(data.get('amount') ?? ''), name: form.value.name } };
+  redirect(done.value);
+}
+
+/** The built-in test checkout. It exists only while no payment key is set, and never asks for a card. */
+export async function payTest(_: FormState, data: FormData): Promise<FormState> {
+  const link = String(data.get('gift') ?? '');
+  const done = await attempt(async () => {
+    if (env.stripeKey) throw new Problem('This gift is paid through Stripe.');
+    await limit('pay', 30, 3600);
+    const [gift] = await db()<{ id: string; amount_sen: number }[]>`
+      select id, amount_sen from waivnest.gifts where token = ${link} and provider = 'test' and status = 'pending'`;
+    if (gift) await receiveGift(gift.id, { amountSen: gift.amount_sen, currency: 'myr' });
+  });
+  if (!done.ok) return { problem: done.problem };
+  redirect(`/gift/${encodeURIComponent(link)}`);
+}
+
+export async function askToAdopt(_: FormState, data: FormData): Promise<FormState> {
+  const form = check(applyForm, data);
+  if (!form.ok) return form.state;
+  const done = await attempt(async () => {
+    await limit('apply', 8, 3600);
+    const { pet, ...rest } = form.value;
+    return apply({ petId: pet, ...rest });
+  });
+  if (!done.ok) return { problem: done.problem };
+  redirect(`/adoption/${done.value}`);
+}
+
+export async function adopterConfirms(_: FormState, data: FormData): Promise<FormState> {
+  const done = await attempt(() => confirmAsAdopter(String(data.get('link') ?? '')));
+  revalidatePath('/', 'layout');
+  return done.ok ? { done: done.value ? 'The adoption is complete.' : 'Thank you. The rescuer confirms next.' } : { problem: done.problem };
+}
+
+export async function joinAction(_: FormState, data: FormData): Promise<FormState> {
+  const form = check(joinForm, data);
+  if (!form.ok) return form.state;
+  const done = await attempt(async () => { await limit('join', 6, 3600); return join(form.value); });
+  if (!done.ok) return { problem: done.problem, values: { name: form.value.name, area: form.value.area, email: form.value.email } };
+  return { done: done.value };
+}
+
+export async function signInAction(_: FormState, data: FormData): Promise<FormState> {
+  const form = check(signInForm, data);
+  if (!form.ok) return form.state;
+  const done = await attempt(async () => {
+    await limit('sign-in', 10, 900);
+    await limit('sign-in-account', 10, 900, form.value.email);
+    await signIn(form.value.email, form.value.password);
+  });
+  if (!done.ok) return { problem: done.problem, values: { email: form.value.email } };
+  redirect('/desk');
+}
+
+export async function recoverAction(_: FormState, data: FormData): Promise<FormState> {
+  const form = check(recoverForm, data);
+  if (!form.ok) return form.state;
+  const done = await attempt(async () => {
+    await limit('recover', 5, 3600);
+    await limit('recover-account', 5, 3600, form.value.email);
+    return recover(form.value.email, form.value.code, form.value.password);
+  });
+  return done.ok ? { done: done.value } : { problem: done.problem, values: { email: form.value.email } };
+}
+
+export async function signOutAction(): Promise<void> {
+  await signOut();
+  redirect('/');
+}
+
+export async function savePet(_: FormState, data: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const form = check(petForm, data);
+  const file = data.get('photo');
+  const hasFile = file instanceof File && file.size > 0;
+  const id = String(data.get('id') ?? '');
+  const extra: Record<string, string> = {};
+  if (form.ok && form.value.years === 0 && form.value.months === 0) extra.months = 'Enter at least 1 month.';
+  if (!id && !hasFile) extra.photo = 'Add a photo of the pet.';
+  if (!form.ok) return { ...form.state, errors: { ...form.state.errors, ...extra } };
+  if (Object.keys(extra).length) return { errors: extra, values: Object.fromEntries([...data.entries()].filter((e): e is [string, string] => typeof e[1] === 'string')) };
+  const v = form.value;
+  const done = await attempt(async () => {
+    await limit('pet', 20, 3600, user.id);
+    const old = id ? await ownPet(user.id, uuid(id)) : null;
+    if (id && (!old || old.status !== 'listed' || old.cover_sen)) throw new Problem('This listing cannot be changed while it has an open cover or a chosen home.');
+    const photoId = hasFile ? await savePhoto(file as File, user.id) : (old?.photo_id ?? null);
+    const row = {
+      name: v.name, species: v.species, age_months: v.years * 12 + v.months, sex: v.sex, size: v.size, coat: v.coat, mixed: v.mixed, health: v.health,
+      vaccinated: v.vaccinated, dewormed: v.dewormed, sterilised: v.sterilised, fee_sen: v.fee, photo_count: Math.max(1, v.photos), story: v.story,
+      area: v.area ?? user.area, photo_id: photoId, photo_alt: `${v.name}, a ${v.coat}-haired ${v.species}`,
+    };
+    const s = score(row);
+    const { modelVersion } = await import('@/lib/model').then((m) => ({ modelVersion: m.model.version }));
+    const scored = { ...row, p30: s.home30, p100: s.wait100, model_version: modelVersion };
+    if (old) {
+      // A changed listing is checked again before it is shown to everyone.
+      await db()`update waivnest.pets set ${db()({ ...scored, review: 'waiting' })} where id = ${old.id} and owner_id = ${user.id}`;
+      return old.id;
+    }
+    const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    const code = Array.from(crypto.getRandomValues(new Uint32Array(6)), (n) => alphabet[n % alphabet.length]).join('');
+    const slug = `${v.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pet'}-${token(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
+    const [pet] = await db()<{ id: string }[]>`insert into waivnest.pets ${db()({ ...scored, code, slug, owner_id: user.id })} returning id`;
+    return pet!.id;
+  });
+  if (!done.ok) return { problem: done.problem };
+  redirect(`/desk/${done.value}?saved=1`);
+}
+
+export async function deskAction(_: FormState, data: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const step = String(data.get('step'));
+  const done = await attempt(async () => {
+    const id = uuid(data.get('id'));
+    if (step === 'choose') { await chooseHome(user.id, id); return 'Home chosen. Confirm here once the pet has gone home.'; }
+    if (step === 'release') { await releaseHome(user.id, id); return 'The pet is back on the list.'; }
+    if (step === 'confirm') return (await confirmAsRescuer(user.id, id)) ? 'The adoption is complete.' : 'Confirmed. The adopter confirms next, from their own link.';
+    if (step === 'withdraw') {
+      const [row] = await db()`update waivnest.pets p set status = 'withdrawn' where id = ${id} and owner_id = ${user.id} and status = 'listed'
+        and not exists (select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'open') returning id`;
+      if (!row) throw new Problem('A pet with an open cover or a chosen home cannot be removed yet.');
+      return 'removed';
+    }
+    throw new Problem('That step is not available.');
+  });
+  if (done.ok && done.value === 'removed') redirect('/desk');
+  revalidatePath('/', 'layout');
+  return done.ok ? { done: done.value } : { problem: done.problem };
+}
+
+export async function adminAction(_: FormState, data: FormData): Promise<FormState> {
+  await requireAdmin();
+  const step = String(data.get('step'));
+  const done = await attempt(async () => {
+    const id = uuid(data.get('id'));
+    if (step === 'approve' || step === 'reject') {
+      await db()`update waivnest.pets set review = ${step === 'approve' ? 'approved' : 'rejected'} where id = ${id}`;
+      return step === 'approve' ? 'Listing approved.' : 'Listing turned down.';
+    }
+    if (step === 'pay') {
+      const reference = String(data.get('reference') ?? '').trim();
+      if (!/^[\w ./-]{3,60}$/.test(reference)) throw new Problem('Enter the bank reference for this transfer, 3 to 60 characters.');
+      await recordPayout(id, reference);
+      return 'Payout recorded in the ledger.';
+    }
+    if (step === 'cancel') { await cancelPayout(id); return 'Payout cancelled and the pet is listed again.'; }
+    if (step === 'answered') { await db()`update waivnest.messages set handled = true where id = ${id}`; return 'Marked as answered.'; }
+    throw new Problem('That step is not available.');
+  });
+  revalidatePath('/', 'layout');
+  return done.ok ? { done: done.value } : { problem: done.problem };
+}
+
+export async function playAction(_: FormState, data: FormData): Promise<FormState> {
+  const done = await attempt(async () => {
+    await limit('play', 30, 3600);
+    await playEnding(uuid(data.get('pet')), data.get('ending') === 'expired' ? 'expired' : 'adopted');
+  });
+  revalidatePath('/', 'layout');
+  return done.ok ? { done: data.get('ending') === 'expired' ? 'Thirty days passed with no adoption.' : 'The pet was adopted.' } : { problem: done.problem };
+}
+
+export async function sendMessage(_: FormState, data: FormData): Promise<FormState> {
+  const form = check(messageForm, data);
+  if (!form.ok) return form.state;
+  const done = await attempt(async () => {
+    await limit('message', 5, 3600);
+    await db()`insert into waivnest.messages ${db()(form.value)}`;
+  });
+  return done.ok ? { done: 'Your message has been saved for the fund team.' } : { problem: done.problem };
+}
+
+export interface Estimate extends FormState { home30?: number; wait100?: number; changes?: Change[]; summary?: string }
+
+export async function estimate(_: Estimate, data: FormData): Promise<Estimate> {
+  const form = check(petForm.omit({ area: true }).extend({ name: z.string().optional(), words: z.coerce.number({ error: 'Enter a number of words.' }).int().min(0, 'Enter 0 or more.').max(2000, 'Enter 2,000 or fewer.') }), data);
+  const values = Object.fromEntries([...data.entries()].filter((e): e is [string, string] => typeof e[1] === 'string'));
+  if (!form.ok) return { ...form.state, values };
+  const v = form.value;
+  const pet = facts({ species: v.species, age_months: Math.max(1, v.years * 12 + v.months), sex: v.sex, size: v.size, coat: v.coat, mixed: v.mixed, health: v.health,
+    vaccinated: v.vaccinated, dewormed: v.dewormed, sterilised: v.sterilised, fee_sen: v.fee, photo_count: v.photos, story: '' });
+  pet.storyLength = v.words * 5;
+  const { outlook } = await import('@/lib/model');
+  const o = outlook(pet);
+  return { home30: o.home30, wait100: o.wait100, changes: improvements(pet), summary: `${percent(o.home30)} chance of a home within 30 days`, values };
+}

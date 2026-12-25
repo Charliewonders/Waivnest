@@ -1,0 +1,90 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { cache } from 'react';
+import { ApplyForm } from '@/components/forms';
+import { CopyButton } from '@/components/Form';
+import { PetPhoto } from '@/components/Pet';
+import { ageOld, day, daysBetween } from '@/lib/dates';
+import { env } from '@/lib/env';
+import { rm } from '@/lib/money';
+import { percent } from '@/lib/model';
+import { petBySlug } from '@/lib/pets';
+
+const load = cache(petBySlug);
+
+export async function generateMetadata({ params }: PageProps<'/pets/[slug]'>): Promise<Metadata> {
+  const pet = await load((await params).slug);
+  if (!pet) return { title: 'Pet not found' };
+  return {
+    title: `${pet.name}, ${ageOld(pet.age_months)} ${pet.species}`, description: `${pet.name} is waiting for a home in ${pet.area}. ${pet.fee_sen ? `Adoption fee ${rm(pet.fee_sen)}.` : 'No adoption fee.'}`,
+    alternates: { canonical: `/pets/${pet.slug}` }, robots: pet.review === 'approved' ? undefined : { index: false },
+    openGraph: pet.photo_path ? { images: [pet.photo_path] } : undefined,
+  };
+}
+
+const HEALTH = { healthy: 'Healthy', minor: 'Minor health issue', serious: 'Serious health issue' } as const;
+
+export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
+  const pet = await load((await params).slug);
+  if (!pet) notFound();
+  const done = [pet.vaccinated && 'vaccinated', pet.dewormed && 'dewormed', pet.sterilised && 'neutered'].filter(Boolean).join(', ');
+  const left = pet.cover_sen ? pet.fee_sen - pet.cover_sen : pet.fee_sen;
+  return (
+    <div className="page wrap">
+      {pet.review === 'waiting' && <p className="message" style={{ marginBottom: 32 }}>This listing is being checked. Anyone with the link can open it, but it is not in the list of pets yet.</p>}
+      <article className="pet-page">
+        <div className="photo" style={{ position: undefined }}><div style={{ position: 'relative', height: '100%' }}><PetPhoto pet={pet} sizes="(min-width: 900px) 560px, 100vw" priority /></div></div>
+        <div className="stack-l">
+          <header className="stack">
+            <h1>{pet.name}</h1>
+            <p className="lead">{ageOld(pet.age_months)} {pet.sex} {pet.species} in {pet.area}</p>
+          </header>
+
+          {pet.status === 'adopted' ? (
+            <p className="lead">{pet.name} went home on {day(pet.adopted_at!)}.</p>
+          ) : (
+            <div className="stack">
+              {pet.cover_sen ? (
+                <p className="lead">A cover is open until {day(pet.cover_until!)}. An adopter pays {left > 0 ? rm(left) : 'nothing'}, and the fund pays the rescuer {rm(pet.cover_sen)}.</p>
+              ) : pet.fee_sen > 0 ? (
+                <p className="lead">The adoption fee is {rm(pet.fee_sen)}. Cover it and {pet.name} goes to the front of the line.</p>
+              ) : <p className="lead">There is no adoption fee for {pet.name}.</p>}
+              <div className="actions">
+                {!pet.cover_sen && pet.fee_sen > 0 && <Link className="button" href={`/give?pet=${pet.slug}`}>Cover {pet.name}’s fee</Link>}
+                {pet.status === 'listed' && <a className={`button${!pet.cover_sen && pet.fee_sen > 0 ? ' plain' : ''}`} href="#adopt">Ask to adopt {pet.name}</a>}
+                <CopyButton text={`${env.siteUrl}/pets/${pet.slug}`} label="Copy link" />
+              </div>
+            </div>
+          )}
+
+          {pet.story && <p style={{ whiteSpace: 'pre-line' }}>{pet.story}</p>}
+
+          <dl className="facts">
+            <dt>Size</dt><dd>{pet.size[0]!.toUpperCase() + pet.size.slice(1)}, {pet.coat} coat</dd>
+            <dt>Breed</dt><dd>{pet.mixed ? 'Mixed' : 'Pedigree'}</dd>
+            <dt>Health</dt><dd>{HEALTH[pet.health]}{done && `, ${done}`}</dd>
+            <dt>Cared for by</dt><dd>{pet.rescuer}</dd>
+            {pet.status !== 'adopted' && <><dt>Listed</dt><dd>{daysBetween(pet.listed_at, new Date())} days ago</dd></>}
+          </dl>
+
+          {pet.status !== 'adopted' && (
+            <section className="panel stack" aria-labelledby="chance">
+              <h2 id="chance" className="name">{percent(pet.p30)} chance of a home within 30 days</h2>
+              <div className="meter"><div className="bar" aria-hidden="true"><span style={{ width: percent(pet.p30) }} /></div></div>
+              <p className="small muted">An estimate from listings with similar facts. {percent(pet.p100)} chance of still waiting after 100 days. <Link href="/how-it-works#estimates">How good is it?</Link></p>
+            </section>
+          )}
+
+          {pet.status === 'listed' && (
+            <section id="adopt" className="stack-l">
+              <h2>Ask to adopt {pet.name}</h2>
+              <ApplyForm petId={pet.id} />
+            </section>
+          )}
+          {pet.status === 'chosen' && <p className="message">A home has been chosen for {pet.name}. New requests are closed for now.</p>}
+        </div>
+      </article>
+    </div>
+  );
+}

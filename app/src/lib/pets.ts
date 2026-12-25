@@ -1,0 +1,67 @@
+import 'server-only';
+import { db } from './db';
+import { env } from './env';
+import { outlook, type PetFacts } from './model';
+
+export interface Pet {
+  id: string; code: string; slug: string; owner_id: string; name: string; species: 'dog' | 'cat'; age_months: number;
+  sex: PetFacts['sex']; size: PetFacts['size']; coat: PetFacts['coat']; mixed: boolean; health: PetFacts['health'];
+  vaccinated: boolean; dewormed: boolean; sterilised: boolean; fee_sen: number; photo_count: number; story: string; area: string;
+  photo_id: string | null; photo_path: string | null; photo_alt: string; photo_credit: string; photo_focus: string; sample: boolean;
+  review: 'waiting' | 'approved' | 'rejected'; status: 'listed' | 'chosen' | 'adopted' | 'withdrawn';
+  p30: number; p100: number; listed_at: Date; adopted_at: Date | null;
+  rescuer: string; cover_sen: number | null; cover_until: Date | null;
+}
+
+const columns = () => db()`
+  p.id, p.code, p.slug, p.owner_id, p.name, p.species, p.age_months, p.sex, p.size, p.coat, p.mixed, p.health, p.vaccinated, p.dewormed,
+  p.sterilised, p.fee_sen, p.photo_count, p.story, p.area, p.photo_id, p.photo_path, p.photo_alt, p.photo_credit, p.photo_focus, p.sample,
+  p.review, p.status, p.p30, p.p100, p.listed_at, p.adopted_at, u.name as rescuer, c.amount_sen as cover_sen, c.expires_at as cover_until`;
+const source = () => db()`
+  waivnest.pets p join waivnest.users u on u.id = p.owner_id left join waivnest.covers c on c.pet_id = p.id and c.status = 'open'`;
+
+/** With real money on, sample pets are never shown. */
+const shown = () => db()`p.review = 'approved' and p.status in ('listed', 'chosen', 'adopted') and (${!env.live} or not p.sample)`;
+
+export type Sort = 'wait' | 'fee' | 'new';
+export interface Filter { species?: 'dog' | 'cat'; cover?: 'open' | 'needed'; sort?: Sort; q?: string; limit?: number }
+
+export async function listPets(f: Filter = {}): Promise<Pet[]> {
+  const sql = db();
+  const order = f.sort === 'fee' ? sql`p.fee_sen, p.name` : f.sort === 'new' ? sql`p.listed_at desc, p.name` : sql`(p.status = 'adopted'), p.p100 desc, p.name`;
+  return sql<Pet[]>`
+    select ${columns()} from ${source()} where ${shown()}
+      ${f.species ? sql`and p.species = ${f.species}` : sql``}
+      ${f.cover === 'open' ? sql`and c.id is not null` : f.cover === 'needed' ? sql`and c.id is null and p.status <> 'adopted' and p.fee_sen > 0` : sql``}
+      ${f.q ? sql`and (p.name ilike ${like(f.q)} or p.area ilike ${like(f.q)} or p.story ilike ${like(f.q)})` : sql``}
+    order by ${order} limit ${f.limit ?? 60}`;
+}
+const like = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/** A pet still being checked can be opened by its link on the test site, but is not listed or indexed. */
+export async function petBySlug(slug: string): Promise<Pet | null> {
+  const [pet] = await db()<Pet[]>`
+    select ${columns()} from ${source()} where p.slug = ${slug} and p.review <> 'rejected' and p.status <> 'withdrawn' and (${!env.live} or not p.sample)`;
+  return pet ?? null;
+}
+
+export async function ownPets(ownerId: string): Promise<(Pet & { requests: number })[]> {
+  return db()<(Pet & { requests: number })[]>`
+    select ${columns()}, (select count(*)::int from waivnest.applications a where a.pet_id = p.id and a.status = 'new') as requests
+    from ${source()} where p.owner_id = ${ownerId} and p.status <> 'withdrawn' order by p.listed_at desc`;
+}
+
+export async function ownPet(ownerId: string, id: string): Promise<Pet | null> {
+  const [pet] = await db()<Pet[]>`select ${columns()} from ${source()} where p.owner_id = ${ownerId} and p.id = ${id}`;
+  return pet ?? null;
+}
+
+export function facts(p: Pick<Pet, 'species' | 'age_months' | 'sex' | 'size' | 'coat' | 'mixed' | 'health' | 'vaccinated' | 'dewormed' | 'sterilised' | 'fee_sen' | 'photo_count' | 'story'>): PetFacts {
+  return {
+    species: p.species, ageMonths: p.age_months, sex: p.sex, size: p.size, coat: p.coat, mixed: p.mixed, health: p.health,
+    vaccinated: p.vaccinated, dewormed: p.dewormed, sterilised: p.sterilised, feeSen: p.fee_sen, photoCount: p.photo_count, storyLength: p.story.length,
+  };
+}
+export const score = (p: Parameters<typeof facts>[0]) => outlook(facts(p));
+
+export const photoUrl = (p: Pick<Pet, 'photo_id' | 'photo_path'>): string | null => p.photo_path ?? (p.photo_id ? `/photo/${p.photo_id}` : null);
