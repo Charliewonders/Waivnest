@@ -1,7 +1,7 @@
 import 'server-only';
 import { headers } from 'next/headers';
 import { db } from './db';
-import { env } from './env';
+import { appSecret } from './keys';
 import { Problem } from './service';
 import { keyed } from './tokens';
 
@@ -9,7 +9,7 @@ import { keyed } from './tokens';
 export async function visitor(): Promise<string> {
   const h = await headers();
   const ip = h.get('x-vercel-forwarded-for') ?? h.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local';
-  return keyed(ip, env.secret).slice(0, 24);
+  return keyed(ip, await appSecret()).slice(0, 24);
 }
 
 /** Counts one use and stops when there have been too many in the window. */

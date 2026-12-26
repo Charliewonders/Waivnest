@@ -42,3 +42,15 @@ With real payments on, the fund promises no more than it holds until the model h
 ## The public ledger
 
 Each line holds a SHA-256 hash of itself and the line before it. The database refuses to change or delete a line. The [ledger page](https://waivnest.vercel.app/ledger) recalculates every line in the visitor's own browser. This shows that lines were not altered one by one. It does not stop somebody with full control of the database from replacing the whole ledger, so save the last hash if you want to check later.
+
+## Where it runs
+
+The site runs on Vercel and the database on Supabase, both on free plans in Singapore, close to Malaysia. A push to `main` puts a new version live.
+
+To host your own copy:
+
+1. Create a Supabase project and run `npm run db:migrate` against it, then `app/db/hosted-role.sql`. The second file makes the website's own database role.
+2. In `app/db/functions/keys.ts`, set your Vercel team and project, and deploy it as an Edge Function named `keys` with its own sign-in check, so without Supabase's token check.
+3. On Vercel, set the root folder to `app` and add `DATABASE_URL` (the transaction pooler address with the role `waivnest_app` and no password), `KEYS_URL` (the address of the function) and `SITE_URL`.
+
+On any other host, leave `KEYS_URL` out and set `DATABASE_URL` with its password, `APP_SECRET` and `CRON_SECRET`.

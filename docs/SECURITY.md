@@ -12,6 +12,7 @@
 | Script injection | A strict content policy with a new one-time code for each page. No script from another site. |
 | Harmful uploads | Only JPG, PNG and WebP, decoded and redrawn on the server. Location data is removed. |
 | Forms sent from other sites | Next.js origin check and same-site cookies. |
+| A stolen database password | None is stored with the website. Vercel signs a short-lived token that names the running project, and the database gives the password only to that project's live version. The website's database role cannot change tables or edit the ledger. |
 | Public database access | Tables sit in their own schema with row level security on and no public rights. |
 
 `npm run test:e2e` tries many of these from outside, in `app/e2e/security.mjs`.

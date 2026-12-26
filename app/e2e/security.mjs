@@ -15,7 +15,8 @@ for (const p of ['/desk', '/desk/new', '/admin', '/desk/00000000-0000-4000-8000-
   const r = await get(p); const text = await r.text();
   ok((r.status >= 300 && r.status < 400 && r.headers.get('location')?.endsWith('/sign-in')) || (text.includes('/sign-in') && !/Payouts due|List this pet/.test(text)), `${p} needs a sign-in`);
 }
-ok((await get('/api/upkeep')).status === 401 && (await get('/api/upkeep', { headers: { authorization: 'Bearer ' } })).status === 401, 'the daily job needs its secret');
+const job = await get('/api/upkeep');
+ok(job.status === 401 || (await (await get('/api/upkeep', { headers: { authorization: 'Bearer ' } })).json()).done === false, 'strangers cannot run the daily job again and again');
 ok([400, 404].includes((await get('/api/stripe', { method: 'POST', body: '{"type":"checkout.session.completed"}' })).status), 'an unsigned payment message is refused');
 const attacks = ["' or 1=1 --", '%00', '<script>alert(1)</script>', '../../../../etc/passwd', '%', 'no-such-pet', '_'.repeat(500), '{{7*7}}', '\\'];
 for (const a of attacks) {

@@ -11,6 +11,8 @@ const stripeKey = read('STRIPE_SECRET_KEY');
 export const env = {
   databaseUrl: read('DATABASE_URL'),
   secret: read('APP_SECRET'),
+  /** Hosted site only: where the database password comes from, instead of being stored here. */
+  keysUrl: read('KEYS_URL'),
   siteUrl: (read('SITE_URL') || (read('VERCEL_PROJECT_PRODUCTION_URL') && `https://${read('VERCEL_PROJECT_PRODUCTION_URL')}`) || 'http://localhost:3000').replace(/\/$/, ''),
   stripeKey,
   stripeWebhookSecret: read('STRIPE_WEBHOOK_SECRET'),
@@ -24,7 +26,7 @@ export const env = {
 
 export function configProblem(): string | null {
   if (!env.databaseUrl) return 'DATABASE_URL is missing';
-  if (env.secret.length < 32) return 'APP_SECRET must be at least 32 characters';
+  if (!env.keysUrl && env.secret.length < 32) return 'APP_SECRET must be at least 32 characters';
   if (stripeKey && !/^(sk|rk|rkcs)_(test|live)_/.test(stripeKey)) return 'STRIPE_SECRET_KEY is not a Stripe secret key';
   if (stripeKey && !env.stripeWebhookSecret) return 'STRIPE_WEBHOOK_SECRET is missing';
   if (env.live && !env.fundHolder) return 'FUND_HOLDER_NAME is required before taking real money';
