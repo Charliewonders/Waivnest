@@ -13,6 +13,9 @@ export const RULES = {
   testSharedCovers: 4,
   testRelistMinutes: 10,
   testCoverHours: 2,
+  /** A donor who promised a fee has this long to pay the rescuer after the pet goes home. */
+  promiseDueDays: 7,
+  maxOpenPromises: 3,
   maxPhotos: 5,
   /** Chance that the cash held is enough for every fee that falls due. */
   confidence: 0.99,

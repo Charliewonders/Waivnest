@@ -12,6 +12,8 @@ for (const [i, name] of homes.entries()) {
   const [u] = await sql`insert into waivnest.users (email, name, area, password_hash, recovery_hash)
     values (${`example-${i + 1}@waivnest.invalid`}, ${`${name} (example)`}, '', '!', '!')
     on conflict (email) do update set name = excluded.name returning id`;
+  // One example rescuer is paid directly, so visitors can try a promise as well as a gift.
+  if (i === 1) await sql`update waivnest.users set pay_name = ${name}, pay_url = '/example-payment', pay_checked_at = coalesce(pay_checked_at, now()) where id = ${u.id}`;
   owners.push(u.id);
 }
 let added = 0;

@@ -18,6 +18,8 @@ A gift goes into a fund. The fund opens a **cover** for one pet: a promise to pa
 
 The donor's receipt names the pet that went home with their money. Every gift, cover and payout is a line in a public ledger that anyone can check in their own browser.
 
+Some shelters already have a donation page. For their pets, a donor makes a promise instead: nothing is paid today, and when the pet is home the donor pays the shelter directly. This needs nobody to hold money, so it works with real money now.
+
 ## Why it needs a model
 
 Many covers are never used, because the pet is not adopted in time. So a fund can promise more than it holds. If it promises too much, a rescuer is not paid. The safe amount depends on one number for each pet: the chance of a home within 30 days.
@@ -44,7 +46,7 @@ The trained model is a small file of numbers. The website runs it directly, and 
 
 ## The product
 
-**For a donor:** choose a pet or let the fund choose, give all or part of the fee, and get a private receipt that updates when the pet goes home.
+**For a donor:** choose a pet or let the fund choose, give all or part of the fee, or promise it, and get a private page that updates when the pet goes home.
 
 **For a rescuer:** list a pet with up to five photos, see its chance and what goes with a better one, choose a home, confirm, and be paid the fee.
 
@@ -56,11 +58,13 @@ The site works on a phone, in light and dark, from the keyboard and with a scree
 
 ## Real money
 
-The site has a working test checkout, so judges can try everything without a card. It is also connected to Stripe, with signed messages, refunds, and bank disputes. A live key turns on cards, FPX and GrabPay.
+**Paid directly.** A rescuer adds their own payment page, and a person checks it. The donor promises, the pet goes home, the donor pays there with a reference, and the rescuer confirms. Waivnest never holds the money. A donor can break a promise, so the ledger shows the promises that were not kept as well as those that were. No real rescuer has joined yet, and the pets on the site are examples.
+
+**Through the fund.** The site has a working test checkout, so judges can try everything without a card. It is also connected to Stripe, with signed messages, refunds, and bank disputes. A live key turns on cards, FPX and GrabPay.
 
 The key has to belong to the organisation that holds the fund, such as PetFinder.my or a registered shelter. We will not collect donations for somebody else. Stripe does not allow it, Malaysia asks such platforms to register, and donors should not have to trust us.
 
-With real money on, the fund promises no more than it holds until the model has been trained on real listings. The code enforces this.
+With real money in it, the fund promises no more than it holds until the model has been trained on real listings. The code enforces this.
 
 ## Cost per 1,000 active users
 
@@ -84,6 +88,7 @@ PetFinder.my already has the listings, the rescuers and a record of adoptions. A
 - The records say when a pet was adopted, not why.
 - The listings are years old and the model needs recent ones before real money depends on it.
 - The model does not see temper or the photo itself.
+- Nothing can force a donor to keep a promise.
 - A dishonest rescuer could report a false adoption. Listings are checked by a person, both sides confirm, payouts wait 14 days and covers are capped. Real money also needs an identity check of each rescuer.
 - A low chance is a reason to help a pet first. It says nothing about how good a companion it would be.
 

@@ -17,11 +17,11 @@ export default async function Desk() {
   return (
     <div className="page wrap stack-l">
       <header className="split"><h1 className="calm">Your pets</h1>
-        <div className="actions">{user.role === 'admin' && <Link className="button plain compact" href="/admin">Fund desk</Link>}<Link className="button compact" href="/desk/new">List a pet</Link></div></header>
+        <div className="actions">{user.role === 'admin' && <Link className="button plain compact" href="/admin">Fund desk</Link>}<Link className="button plain compact" href="/desk/payment">Payment page</Link><Link className="button compact" href="/desk/new">List a pet</Link></div></header>
       {pets.length ? (
         <div className="rows">{pets.map((p) => (
           <Link className="row" key={p.id} href={`/desk/${p.id}`}><span><span className="strong">{p.name}</span><br /><span className="muted small">{state(p)}</span></span>
-            <span className="end">{p.cover_sen ? `${rm(p.cover_sen)} covered` : p.fee_sen ? rm(p.fee_sen) : 'No fee'}</span></Link>))}</div>
+            <span className="end">{p.promise_until ? `${rm(p.fee_sen)} promised` : p.cover_sen ? `${rm(p.cover_sen)} covered` : p.fee_sen ? rm(p.fee_sen) : 'No fee'}</span></Link>))}</div>
       ) : <p className="empty">You have not listed a pet yet. <Link href="/desk/new">List your first one</Link>.</p>}
       <form action={signOutAction} className="split"><p className="muted">Signed in as {user.email}</p><button className="button plain compact" type="submit">Sign out</button></form>
     </div>

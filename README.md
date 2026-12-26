@@ -8,6 +8,8 @@
 
 A donor gives to a fund. The fund promises to pay the fee of a pet that is likely to be left waiting. When the pet is adopted, the rescuer is paid. If nobody adopts it in 30 days, the promise ends and the same money covers another pet.
 
+A rescuer who has a payment page of their own can be paid without the fund. A donor promises the fee, pays nothing until the pet is home, and then pays the rescuer directly. Waivnest never holds that money.
+
 Some promises are never called on, so a fund can safely cover more pets than it has cash for. How many more depends on each pet's chance of a home within 30 days. That is what the model predicts.
 
 Made for the [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/petfinder-ai-fur-good) competition. It is not run by PetFinder.my.
@@ -17,8 +19,9 @@ Made for the [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/pe
 1. Open [the pets](https://waivnest.vercel.app/pets), pick one with a fee on its tag, and press the button that covers its fee.
 2. Press **Continue to payment**, then pay in test money. No card is asked for.
 3. On the receipt, play an ending. The pet is adopted and the rescuer is paid, or 30 days pass and the money moves on.
-4. Open the [ledger](https://waivnest.vercel.app/ledger) and press **Check every line**.
-5. Enter a pet of your own on [Estimate a pet's wait](https://waivnest.vercel.app/estimate).
+4. Do the same with [Luna](https://waivnest.vercel.app/pets/luna). Her example rescuer is paid directly, so you make a promise and pay only after she is home.
+5. Open the [ledger](https://waivnest.vercel.app/ledger) and press **Check every line**.
+6. Enter a pet of your own on [Estimate a pet's wait](https://waivnest.vercel.app/estimate).
 
 The example pets are shared by everyone. An adopted one comes back after 10 minutes, and a cover left open ends after 2 hours, so there is always one to try.
 
@@ -31,11 +34,12 @@ The example pets are shared by everyone. An adopted one comes back after 10 minu
 
 | | |
 |---|---|
-| Working | Gifts, covers, adoptions confirmed by both sides, payouts, refunds, receipts, ledger, rescuer accounts, listings with photos, fund desk, estimates |
-| Test only | The pets are made-up examples and the money is test money |
-| Ready, not switched on | Stripe payments. They need a Stripe account owned by the organisation that holds the fund. See [Payments](docs/PAYMENTS.md) |
+| Working | Gifts, promises, covers, adoptions confirmed by both sides, payouts, refunds, receipts, ledger, rescuer accounts, listings with photos, fund desk, estimates |
+| Real money, needs a rescuer | A donor pays a real pet's fee on the rescuer's own payment page. It works for any rescuer whose page has been checked. No real rescuer has joined yet |
+| Test only | The pets on the site are made-up examples, and the fund holds test money |
+| Ready, not switched on | Real money in the fund, through Stripe. It needs a Stripe account owned by the organisation that holds the fund. See [Payments](docs/PAYMENTS.md) |
 | Not done yet | The model is trained on practice data that we generated, so its scores say nothing about real pets. Running the [notebook](notebook/README.md) on Kaggle with the competition data replaces it |
-| Not included | Email or text messages, automatic bank transfers to rescuers |
+| Not included | Email or text messages sent by the site, automatic bank transfers to rescuers, any way to make a donor keep a promise |
 
 ## Run it on your computer
 

@@ -29,7 +29,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   seen.length = 0;
-  await database.db().unsafe('set search_path to waivnest; alter table ledger disable trigger all; truncate gift_uses, payouts, covers, applications, gifts, ledger, webhook_events, settings, pets, users cascade; alter table ledger enable trigger all; reset search_path');
+  await database.db().unsafe('set search_path to waivnest; alter table ledger disable trigger all; truncate promises, gift_uses, payouts, covers, applications, gifts, ledger, webhook_events, settings, pets, users cascade; alter table ledger enable trigger all; reset search_path');
 });
 afterAll(async () => { await database.db().end(); server.close(); });
 

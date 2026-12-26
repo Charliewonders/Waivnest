@@ -4,9 +4,10 @@ import { age } from '@/lib/dates';
 import { rm } from '@/lib/money';
 import { photoUrls, type Pet } from '@/lib/pets';
 
-/** Rose shows a fee still to be covered. Green shows a cover. White shows a pet that has gone home. */
-export function FeeTag({ pet }: { pet: Pick<Pet, 'fee_sen' | 'cover_sen' | 'status'> }) {
+/** Rose shows a fee still to be covered. Green shows a cover or a promise. White shows a pet that has gone home. */
+export function FeeTag({ pet }: { pet: Pick<Pet, 'fee_sen' | 'cover_sen' | 'status' | 'promise_until'> }) {
   if (pet.status === 'adopted') return <span className="tag home">Gone home</span>;
+  if (pet.promise_until) return <span className="tag covered">Fee promised</span>;
   if (pet.cover_sen && pet.cover_sen >= pet.fee_sen) return <span className="tag covered">Fee covered</span>;
   if (pet.cover_sen) return <span className="tag covered">{rm(pet.cover_sen)} covered</span>;
   if (pet.fee_sen === 0) return <span className="tag covered">No fee</span>;
@@ -27,7 +28,7 @@ export function PetCard({ pet, level: Name = 'h3' }: { pet: Pet; level?: 'h2' | 
         <span className="hang"><FeeTag pet={pet} /></span>
       </div>
       <Name className="name">{pet.name}</Name>
-      <p className="muted">{age(pet.age_months)}, {pet.area}</p>
+      <p className="muted">{age(pet.age_months)}, {pet.marked ? 'example pet' : pet.area}</p>
     </Link>
   );
 }

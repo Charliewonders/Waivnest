@@ -119,7 +119,7 @@ function Search() {
 export function Floating() {
   const [low, setLow] = useState(false);
   // On a phone the shortcuts would sit on top of the answers people are choosing.
-  const form = /^\/(give|pay|estimate|join|sign-in|recover|desk|admin|adoption)/.test(usePathname());
+  const form = /^\/(give|pay|promise|estimate|join|sign-in|recover|desk|admin|adoption)/.test(usePathname());
   useEffect(() => {
     const move = () => setLow(scrollY > innerHeight);
     move();
@@ -135,8 +135,10 @@ export function Floating() {
 }
 
 export function CookieNotice() {
+  const path = usePathname();
   const [open, setOpen] = useState(true);
-  if (!open) return null;
+  // It would cover the button on the pages where somebody is paying.
+  if (!open || /^\/(give|pay|gift|promise)/.test(path)) return null;
   return (
     <section className="cookie" aria-label="Cookies">
       <p>Cookies here only keep you signed in and remember light or dark. <Link href="/privacy">Privacy</Link></p>

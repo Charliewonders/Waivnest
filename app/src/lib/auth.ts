@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { db } from './db';
 import { env } from './env';
-import { Problem } from './service';
+import { Problem } from './problem';
 import { checkSecret, hashSecret, recoveryCode, sha256, token } from './tokens';
 
 const COOKIE = env.siteUrl.startsWith('https://') ? '__Host-waivnest' : 'waivnest';

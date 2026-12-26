@@ -13,10 +13,42 @@ import { basis, improvements } from '@/lib/model';
 import { rm } from '@/lib/money';
 import { percent } from '@/lib/percent';
 import { chanceNow, facts, ownPet } from '@/lib/pets';
+import { messageLink } from '@/lib/promises';
 
 export const metadata: Metadata = { title: 'Manage a pet', robots: { index: false } };
 
+interface Promised { id: string; code: string; amount_sen: number; donor_name: string; contact: string; status: 'open' | 'due' | 'sent' | 'kept' | 'missed'; expires_at: Date; due_at: Date | null }
 interface Request { id: string; name: string; contact: string; home: string; message: string; status: string; created_at: Date; adopter_confirmed_at: Date | null; rescuer_confirmed_at: Date | null }
+
+/** The donor's side of a fee paid straight to this rescuer. */
+function PromisedFee({ promise: p, pet, payUrl }: { promise: Promised; pet: string; payUrl: string }) {
+  const sum = rm(p.amount_sen);
+  const gone = p.contact === 'Removed';
+  const say = p.status === 'open'
+    ? messageLink(p.contact, `Your promise for ${pet}`, `Hello ${p.donor_name}, thank you for promising ${pet}'s adoption fee on Waivnest. I will write again when ${pet} goes home. There is nothing to pay until then.`)
+    : messageLink(p.contact, `${pet} is home`, `Hello ${p.donor_name}, ${pet} has gone home. Please open your private Waivnest page and pay the ${sum} you promised, with the reference ${p.code}. My payment page is ${payUrl}. Thank you.`);
+  const [title, text] = {
+    open: [`${p.donor_name} promised ${sum}`, `They pay you directly if ${pet} is adopted by ${day(p.expires_at)}. Write to them now, so you know the contact works.`],
+    due: [`${p.donor_name} owes you ${sum}`, `Due by ${p.due_at ? day(p.due_at) : ''}. The reference is ${p.code}. Tell them that ${pet} is home, because Waivnest does not send messages by itself.`],
+    sent: [`${p.donor_name} says ${sum} is paid`, `Look for it in your account with the reference ${p.code}, then answer here.`],
+    missed: [`${sum} did not arrive in time`, `You can still write to ${p.donor_name}. If it arrives later, mark it as received.`],
+    kept: [`You received ${sum}`, 'It is in the public ledger.'],
+  }[p.status] as [string, string];
+  const fields = { id: p.id };
+  return (
+    <section className="stack">
+      <h2>{gone ? `The fee of ${sum}` : title}</h2><p>{text}</p>
+      {!gone && p.status !== 'kept' && <p className="muted">{p.contact}</p>}
+      {p.status !== 'kept' && <div className="actions">
+        {p.status !== 'open' && <ConfirmForm action={deskAction} fields={{ ...fields, step: 'received' }} open="Money received" title={`Did ${sum} arrive?`} body="Confirm only after you see it in your account. The ledger line cannot be changed afterwards." confirm="Yes, it arrived" plain={false} />}
+        {say && !gone && <a className="button plain compact" href={say} target="_blank" rel="noopener noreferrer">Write to {p.donor_name}</a>}
+        {p.status === 'sent' && <ConfirmForm action={deskAction} fields={{ ...fields, step: 'not-received' }} open="Not received" title="Has the money not arrived?" body={`${p.donor_name}’s page will ask them to pay again or check. Bank payments can take three working days.`} confirm="It has not arrived" />}
+        {p.status === 'open' && <ConfirmForm action={deskAction} fields={{ ...fields, step: 'decline' }} open="Close this promise" title="Close this promise?" body="Use this when the donor cannot be reached. Another donor can then promise the fee." confirm="Close the promise" />}
+        {(p.status === 'due' || p.status === 'missed') && <ConfirmForm action={deskAction} fields={{ ...fields, step: 'returned' }} open={`${pet} came back`} title={`List ${pet} again?`} body="The donor then owes nothing, and the pet goes back on the list." confirm={`List ${pet} again`} />}
+      </div>}
+    </section>
+  );
+}
 
 export default async function Manage({ params, searchParams }: PageProps<'/desk/[id]'>) {
   const user = await requireUser();
@@ -25,11 +57,13 @@ export default async function Manage({ params, searchParams }: PageProps<'/desk/
   if (!pet || pet.status === 'withdrawn') notFound();
   const requests = await db()<Request[]>`select id, name, contact, home, message, status, created_at, adopter_confirmed_at, rescuer_confirmed_at from waivnest.applications where pet_id = ${pet.id} order by created_at desc`;
   const [payout] = await db()<{ amount_sen: number; status: string; due_at: Date; reference: string }[]>`select amount_sen, status, due_at, reference from waivnest.payouts where pet_id = ${pet.id} order by created_at desc limit 1`;
+  const [promise] = await db()<Promised[]>`select id, code, amount_sen, donor_name, contact, status, expires_at, due_at from waivnest.promises where pet_id = ${pet.id} and status <> 'ended' order by created_at desc limit 1`;
+  const [pay] = await db()<{ pay_url: string }[]>`select pay_url from waivnest.users where id = ${user.id}`;
   const chosen = requests.find((r) => r.status === 'chosen');
   const open = requests.filter((r) => r.status === 'new');
   const ideas = improvements(facts(pet));
   const seen = pet.review === 'approved' || (!env.live && pet.review === 'waiting');
-  const editable = pet.status === 'listed' && !pet.cover_sen;
+  const editable = pet.status === 'listed' && !pet.cover_sen && !pet.promise_until;
   return (
     <div className="page wrap stack-l">
       {(await searchParams).saved && editable && !requests.length && <Success>{pet.name}’s listing is saved. We check new and changed listings before they join the public list.</Success>}
@@ -37,7 +71,8 @@ export default async function Manage({ params, searchParams }: PageProps<'/desk/
       <div className="two start">
         <div className="stack-l">
           {pet.status === 'adopted' && <section className="stack"><h2>Adopted on {day(pet.adopted_at!)}</h2>
-            <p className="lead">{!payout ? 'There was no open cover, so no payout is due.' : payout.status === 'paid' ? `${rm(payout.amount_sen)} was paid. Reference: ${payout.reference}.` : `${rm(payout.amount_sen)} is due on ${day(payout.due_at)}.`}</p></section>}
+            <p className="lead">{promise ? `${rm(promise.amount_sen)} was promised by a donor.` : !payout ? 'No donor had covered the fee.' : payout.status === 'paid' ? `${rm(payout.amount_sen)} was paid. Reference: ${payout.reference}.` : `${rm(payout.amount_sen)} is due on ${day(payout.due_at)}.`}</p></section>}
+          {promise && (pet.status === 'adopted' || promise.status === 'open') && <PromisedFee promise={promise} pet={pet.name} payUrl={pay!.pay_url} />}
           {chosen && <section className="stack"><h2>{chosen.name} is adopting {pet.name}</h2><p>{chosen.contact}</p>
             {chosen.rescuer_confirmed_at ? <p className="message">You have confirmed. {chosen.name} confirms next, from their own link.</p> : (
               <div className="actions">
@@ -58,7 +93,7 @@ export default async function Manage({ params, searchParams }: PageProps<'/desk/
         {pet.status !== 'adopted' && <aside className="panel stack-l">
           <div className="stack"><h3>{percent(chanceNow(pet))} chance of a home within 30 days</h3><div className="meter"><div className="bar" aria-hidden="true"><span style={{ width: percent(chanceNow(pet)) }} /></div></div>
             <p className="small muted">{basis}</p>
-            <p>{pet.cover_sen ? `A cover of ${rm(pet.cover_sen)} is open until ${day(pet.cover_until!)}. The listing cannot be changed while it is open.` : pet.fee_sen ? 'No cover is open yet. Longer expected waits go first.' : 'This pet has no fee, so it needs no cover.'}</p></div>
+            <p>{pet.promise_until ? `A donor has promised the fee until ${day(pet.promise_until)}. The listing cannot be changed until then.` : pet.cover_sen ? `A cover of ${rm(pet.cover_sen)} is open until ${day(pet.cover_until!)}. The listing cannot be changed while it is open.` : pet.fee_sen ? (pet.direct ? 'No donor has promised the fee yet. Share the listing link to find one.' : pet.fund ? 'No cover is open yet. Longer expected waits go first.' : 'Donors can promise the fee once your payment page has been checked.') : 'This pet has no fee, so it needs no cover.'}</p></div>
           {!!ideas.length && pet.status === 'listed' && <div><h3 style={{ marginBottom: 12 }}>What goes with a better chance</h3><dl className="rows">{ideas.map((c) => <div className="row" key={c.text}><dt>{c.text}</dt><dd className="end">{percent(c.home30)}</dd></div>)}</dl></div>}
         </aside>}
       </div>

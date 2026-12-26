@@ -11,9 +11,10 @@ export const metadata: Metadata = { title: 'Your adoption request', robots: { in
 
 export default async function Adoption({ params }: PageProps<'/adoption/[token]'>) {
   const { token } = await params;
-  const [a] = await db()<{ status: string; adopter_confirmed_at: Date | null; name: string; slug: string; rescuer: string; fee_sen: number; cover_sen: number | null; paid_sen: number | null }[]>`
+  const [a] = await db()<{ status: string; adopter_confirmed_at: Date | null; name: string; slug: string; rescuer: string; fee_sen: number; cover_sen: number | null; paid_sen: number | null; promised: boolean }[]>`
     select a.status, a.adopter_confirmed_at, p.name, p.slug, u.name as rescuer, p.fee_sen, c.amount_sen as cover_sen,
-      (select o.amount_sen from waivnest.payouts o where o.pet_id = p.id and o.status <> 'cancelled' order by o.created_at desc limit 1) as paid_sen
+      (select o.amount_sen from waivnest.payouts o where o.pet_id = p.id and o.status <> 'cancelled' order by o.created_at desc limit 1) as paid_sen,
+      exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status in ('open', 'due', 'sent', 'kept')) as promised
     from waivnest.applications a join waivnest.pets p on p.id = a.pet_id join waivnest.users u on u.id = p.owner_id
     left join waivnest.covers c on c.pet_id = p.id and c.status = 'open' where a.token = ${token}`;
   if (!a) notFound();
@@ -22,10 +23,10 @@ export default async function Adoption({ params }: PageProps<'/adoption/[token]'
     <div className="page wrap"><div className="narrow stack-l">
       {a.status === 'new' && <><h1 className="calm">Your request for {a.name} is with {a.rescuer}</h1><p className="lead">They will contact you if they want to arrange a visit. Keep this page: it is how you confirm the adoption later.</p></>}
       {a.status === 'chosen' && <><h1 className="calm">{a.rescuer} chose your home for {a.name}</h1>
-        <p className="lead">{a.cover_sen ? (owed > 0 ? `The fund covers ${rm(a.cover_sen)} of the fee. You pay ${rm(owed)}.` : 'The adoption fee is covered, so you pay nothing.') : a.fee_sen ? `The adoption fee is ${rm(a.fee_sen)}, paid to the rescuer.` : 'There is no adoption fee.'}</p>
+        <p className="lead">{a.promised ? `A donor has promised to pay ${a.rescuer} the ${rm(a.fee_sen)} fee after you both confirm, so you do not pay it. Ask ${a.rescuer} what happens if the donor does not pay.` : a.cover_sen ? (owed > 0 ? `The fund covers ${rm(a.cover_sen)} of the fee. You pay ${rm(owed)}.` : 'The adoption fee is covered, so you pay nothing.') : a.fee_sen ? `The adoption fee is ${rm(a.fee_sen)}, paid to the rescuer.` : 'There is no adoption fee.'}</p>
         {a.adopter_confirmed_at ? <p className="message">You have confirmed. {a.rescuer} confirms next.</p>
-          : <ConfirmForm action={adopterConfirms} fields={{ link: token }} open={`${a.name} is home with me`} title={`Is ${a.name} home with you now?`} body="Confirm only after you have brought the pet home. This is what lets the fund pay the rescuer." confirm="Yes, confirm the adoption" plain={false} />}</>}
-      {a.status === 'adopted' && <><h1 className="calm">{a.name} is home</h1><p className="lead">Thank you for giving {a.name} a place.{a.paid_sen ? ` The fund covers ${rm(a.paid_sen)} of the adoption fee.` : ''}</p></>}
+          : <ConfirmForm action={adopterConfirms} fields={{ link: token }} open={`${a.name} is home with me`} title={`Is ${a.name} home with you now?`} body="Confirm only after you have brought the pet home. This is what gets the rescuer paid." confirm="Yes, confirm the adoption" plain={false} />}</>}
+      {a.status === 'adopted' && <><h1 className="calm">{a.name} is home</h1><p className="lead">Thank you for giving {a.name} a place.{a.paid_sen ? ` The fund covers ${rm(a.paid_sen)} of the adoption fee.` : a.promised ? ' A donor is paying the adoption fee.' : ''}</p></>}
       {(a.status === 'declined' || a.status === 'withdrawn') && <><h1 className="calm">This request is closed</h1><p className="lead">{a.name} is going to another home or is not available. <Link href="/pets">See other pets</Link></p></>}
       {(a.status === 'new' || a.status === 'chosen') && <div className="actions"><CopyButton text={`${env.siteUrl}/adoption/${token}`} label="Copy private link" /><Link href={`/pets/${a.slug}`}>See {a.name}</Link></div>}
     </div></div>

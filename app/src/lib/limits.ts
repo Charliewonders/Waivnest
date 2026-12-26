@@ -2,7 +2,7 @@ import 'server-only';
 import { headers } from 'next/headers';
 import { db } from './db';
 import { appSecret } from './keys';
-import { Problem } from './service';
+import { Problem } from './problem';
 import { keyed } from './tokens';
 
 /** The visitor's address is stored only as a keyed hash. */

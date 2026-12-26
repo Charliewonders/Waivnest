@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Icon } from '@/components/Icon';
 import { MoneyPath } from '@/components/MoneyPath';
 import { day } from '@/lib/dates';
+import { env } from '@/lib/env';
 import { model, patterns } from '@/lib/model';
 import { percent } from '@/lib/percent';
 import { RULES } from '@/lib/rules';
@@ -16,6 +17,20 @@ export default function How() {
   return (
     <>
       <div className="page wrap"><h1>How it works</h1><MoneyPath level="h2" /></div>
+      <section className="section" id="ways"><div className="wrap stack-l">
+        <h2>Two ways to pay a fee</h2>
+        <table className="ledger-table compare">
+          <thead><tr><th scope="col"><span className="sr">Question</span></th><th scope="col">Gift to the fund</th><th scope="col">Promise for one pet</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">You pay</th><td>Today</td><td>Within {RULES.promiseDueDays} days after the pet goes home</td></tr>
+            <tr><th scope="row">Paid to</th><td>{env.live ? env.fundHolder : 'The organisation that holds the fund'}</td><td>The rescuer, on the rescuer’s own page</td></tr>
+            <tr><th scope="row">If nobody adopts the pet</th><td>Your money covers another pet</td><td>You owe nothing</td></tr>
+            <tr><th scope="row">What can go wrong</th><td>The fund has to be held by somebody you trust</td><td>A donor may not keep the promise</td></tr>
+            <tr><th scope="row">Real money today</th><td>{env.live ? 'Yes' : 'No, test money until an organisation holds the fund'}</td><td>Yes, for every pet that is not an example</td></tr>
+          </tbody>
+        </table>
+        <p className="muted">Pets of rescuers with a checked payment page take promises. All others are covered by the fund. Waivnest never holds a promised fee and takes no share of either.</p>
+      </div></section>
       <section className="section field" id="fund"><div className="wrap two start">
         <h2>How much the fund can promise</h2>
         <div className="prose">

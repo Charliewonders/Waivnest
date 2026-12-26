@@ -1,6 +1,6 @@
 /** Every public page, in light and dark, on four screens: accessibility, sideways scroll, broken pictures, console errors, links. */
 import { axeSource, base, finish, launch, ok, watch } from './lib.mjs';
-const pages = ['/', '/pets', '/pets/miso', '/pets/sago', '/give', '/give?pet=oyen', '/ledger', '/how-it-works', '/rescuers', '/estimate', '/help', '/privacy', '/terms', '/join', '/sign-in', '/recover', '/search?q=cat', '/nothing-here'];
+const pages = ['/', '/pets', '/pets/miso', '/pets/sago', '/give', '/give?pet=oyen', '/pets/luna', '/promise?pet=luna', '/example-payment', '/ledger', '/how-it-works', '/rescuers', '/estimate', '/help', '/privacy', '/terms', '/join', '/sign-in', '/recover', '/search?q=cat', '/nothing-here'];
 const b = await launch();
 const links = new Set();
 await Promise.all(['light', 'dark'].map(async (colorScheme) => {

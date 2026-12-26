@@ -1,7 +1,7 @@
 import 'server-only';
 import sharp from 'sharp';
 import { db } from './db';
-import { Problem } from './service';
+import { Problem } from './problem';
 
 /**
  * Every upload is decoded and drawn again as a new WebP. That proves it is a

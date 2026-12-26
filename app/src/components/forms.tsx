@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState } from 'react';
-import { askToAdopt, estimate, give, joinAction, recoverAction, savePet, sendMessage, signInAction, type Estimate } from '@/app/actions';
+import { askToAdopt, estimate, give, joinAction, payPage, promise, recoverAction, savePet, sendMessage, signInAction, type Estimate } from '@/app/actions';
 import type { FormState } from '@/lib/checks';
 import { rm } from '@/lib/money';
 import { percent } from '@/lib/percent';
@@ -37,6 +37,33 @@ export function GiveForm({ pet, submit }: { pet: { id: string; name: string; fee
           <Field name="name" label="Name for the receipt" hint="You can leave this empty." state={s} autoComplete="name" maxLength={60} />
           <input type="hidden" name="pet" value={pet?.id ?? ''} />
           <TagField />
+        </>
+      )}
+    </Form>
+  );
+}
+
+export function PromiseForm({ petId, submit }: { petId: string; submit: string }) {
+  return (
+    <Form action={promise} submit={submit}>
+      {(s) => (
+        <>
+          <input type="hidden" name="pet" value={petId} />
+          <Field name="name" label="Your name" state={s} autoComplete="name" maxLength={80} />
+          <Field name="contact" label="WhatsApp number or email" hint="Only the rescuer sees this, to tell you when the pet has gone home. Start a number with its country code." state={s} />
+        </>
+      )}
+    </Form>
+  );
+}
+
+export function PayPageForm({ name, url }: { name: string; url: string }) {
+  return (
+    <Form action={payPage} submit="Save payment page">
+      {(s) => (
+        <>
+          <Field name="url" label="Address of your payment page" hint="Your own donation page, or a payment link from your own account." state={s} value={url} />
+          <Field name="name" label="Name the donor will see there" hint="As it is registered with your bank or payment company." state={s} value={name} maxLength={100} />
         </>
       )}
     </Form>

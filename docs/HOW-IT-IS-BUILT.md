@@ -10,6 +10,7 @@ flowchart LR
   S --> P[(Postgres)]
   D --> C[Stripe page of the fund holder]
   C -- signed message --> S
+  D -. after the adoption .-> Y[Rescuer's own payment page]
   N[Kaggle notebook] -- model.json --> S
 ```
 
@@ -17,11 +18,12 @@ flowchart LR
 |---|---|
 | Pages | `app/src/app` |
 | Money, covers, adoptions, payouts | `app/src/lib/service.ts` |
+| Fees paid straight to the rescuer | `app/src/lib/promises.ts` |
 | How much the fund may promise | `app/src/lib/fund.ts` |
 | Predictions | `app/src/lib/model.ts` with `model.json` from the notebook |
 | Payments | `app/src/lib/payments.ts` |
 | Public ledger | `app/src/lib/ledger.ts` |
-| Database | `app/db/migrations/001_init.sql` |
+| Database | `app/db/migrations` |
 
 ## The life of a gift
 
@@ -30,6 +32,10 @@ flowchart LR
 3. **Adoption.** The rescuer chooses a home. Then the rescuer and the adopter both confirm.
 4. **Payout.** The fee is paid from the gifts, those for that pet first, then the oldest. With real money there is a 14-day wait first. The donor's receipt shows which adoption the gift paid for.
 5. **No adoption.** The cover ends and the money covers another pet. If a home has been chosen but not confirmed, the cover gets 14 more days, once.
+
+## The life of a promise
+
+A pet whose rescuer has a checked payment page is left out of the fund. Its fee goes through these states: **open** (promised, nothing owed), **due** (both sides confirmed the adoption), **sent** (the donor says it is paid), **kept** (the rescuer says it arrived). It can also be **missed** (not paid in 7 days, still payable) or **ended** (no adoption, taken back, or the pet came back). Each change is a line in the ledger, marked live for real pets, and none of them changes what the fund holds.
 
 Every change to money runs inside one database transaction with one lock, so two people can never spend the same ringgit.
 

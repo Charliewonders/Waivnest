@@ -33,6 +33,27 @@ export const applyForm = z.object({
   message: block(1000).default(''),
 });
 
+/** An email, or a phone number that works from any country. */
+const reach = z.string().trim().transform((v, ctx) => {
+  if (v.includes('@')) { const r = email.safeParse(v); if (r.success) return r.data; }
+  else { const n = v.replace(/[\s().-]/g, ''); if (/^\+[1-9]\d{7,14}$/.test(n)) return n; }
+  ctx.addIssue({ code: 'custom', message: 'Enter an email, or a WhatsApp number with its country code, like +60123456789.' });
+  return z.NEVER;
+});
+export const promiseForm = z.object({ pet: z.uuid(), name: line(80, 'Enter your name.'), contact: reach });
+
+export const payPageForm = z.object({
+  name: line(100, 'Enter the name a donor will see on the payment page.'),
+  url: z.string().trim().max(300, 'Use a shorter address.').transform((v, ctx) => {
+    try {
+      const u = new URL(v);
+      if (u.protocol === 'https:' && !u.username && !u.password && !u.port && /^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(u.hostname)) return u.href;
+    } catch { /* not an address */ }
+    ctx.addIssue({ code: 'custom', message: 'Enter the full address, starting with https://.' });
+    return z.NEVER;
+  }),
+});
+
 export const joinForm = z.object({ name: line(80, 'Enter your name or the name of your shelter.'), area: line(60, 'Enter your town or state.'), email, password });
 export const signInForm = z.object({ email, password: z.string().min(1, 'Enter your password.').max(200) });
 export const recoverForm = z.object({ email, code: line(40, 'Enter your recovery code.', 20), password });

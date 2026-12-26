@@ -301,6 +301,8 @@ details.ask > div { padding: 0 48px 26px 0; max-width: 68ch; }
 .ledger-table td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
 .ledger-table .num { text-align: right; padding-right: 0; white-space: nowrap; }
 .ledger-table td.num { font-weight: 700; }
+.compare tbody th { width: 26%; font-size: inherit; color: var(--ink); padding-block: 14px; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+.compare td { width: 37%; }
 @media (max-width: 720px) { .ledger-table .opt { display: none; } .ledger-table th, .ledger-table td { padding-right: 12px; } }
 .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: var(--s); overflow-wrap: anywhere; }
 

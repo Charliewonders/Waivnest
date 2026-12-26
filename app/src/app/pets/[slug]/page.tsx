@@ -10,7 +10,7 @@ import { ageOld, day, daysBetween } from '@/lib/dates';
 import { env } from '@/lib/env';
 import { rm } from '@/lib/money';
 import { basis, percent } from '@/lib/model';
-import { chanceNow, petBySlug, photoUrls } from '@/lib/pets';
+import { chanceNow, donorPath, needsDonor, petBySlug, photoUrls } from '@/lib/pets';
 import { freshen } from '@/lib/service';
 
 const load = cache(async (slug: string) => {
@@ -34,10 +34,11 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
   const pet = await load((await params).slug);
   if (!pet) notFound();
   const done = [pet.vaccinated && 'vaccinated', pet.dewormed && 'dewormed', pet.sterilised && 'neutered'].filter(Boolean).join(', ');
+  const open = needsDonor(pet);
   const left = pet.cover_sen ? pet.fee_sen - pet.cover_sen : pet.fee_sen;
   return (
     <div className="page wrap">
-      {pet.review === 'waiting' && <p className="message" style={{ marginBottom: 32 }}>This listing is being checked. Anyone with the link can open it, but it is not in the list of pets yet.</p>}
+      {pet.review === 'waiting' && <p className="message" style={{ marginBottom: 32 }}>This listing is being checked. Anyone with the link can open it, but it is not in the list of pets yet{env.live ? '' : ', and gifts for it use test money'}.</p>}
       <article className="pet-page">
         {pet.photo_path ? <div className="photo-set"><div className="photo"><PetPhoto pet={pet} sizes="(min-width: 900px) 560px, 100vw" priority /></div></div> : <PhotoSet urls={photoUrls(pet)} alt={pet.photo_alt} />}
         <div className="stack-l">
@@ -52,12 +53,18 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
             <div className="stack">
               {pet.cover_sen ? (
                 <p className="lead">A cover is open until {day(pet.cover_until!)}. An adopter pays {left > 0 ? rm(left) : 'nothing'}, and the fund pays the rescuer {rm(pet.cover_sen)}.</p>
+              ) : pet.promise_until ? (
+                <p className="lead">A donor has promised to pay {pet.rescuer} the {rm(pet.fee_sen)} fee if {pet.name} is adopted by {day(pet.promise_until)}. The adopter does not pay it.</p>
+              ) : pet.fee_sen > 0 && pet.direct ? (
+                <p className="lead">The adoption fee is {rm(pet.fee_sen)}. Promise it now, and pay {pet.rescuer} directly once {pet.name} has gone home.</p>
+              ) : pet.fee_sen > 0 && !pet.fund ? (
+                <p className="lead">The adoption fee is {rm(pet.fee_sen)}. Donors can promise it once we have checked the rescuer’s payment page.</p>
               ) : pet.fee_sen > 0 ? (
                 <p className="lead">The adoption fee is {rm(pet.fee_sen)}{pet.named_sen > 0 ? <>, and {rm(pet.named_sen)} is given so far</> : null}. {pet.named_sen > 0 ? 'Give the rest' : 'Give it'} and {pet.name} gets a cover straight away.</p>
               ) : <p className="lead">There is no adoption fee for {pet.name}.</p>}
               <div className="actions">
-                {!pet.cover_sen && pet.fee_sen > 0 && <Link className="button" href={`/give?pet=${pet.slug}`}>Cover {pet.name}’s fee</Link>}
-                {pet.status === 'listed' && <a className={`button${!pet.cover_sen && pet.fee_sen > 0 ? ' plain' : ''}`} href="#adopt">Ask to adopt {pet.name}</a>}
+                {open && <Link className="button" href={donorPath(pet)}>{pet.direct ? 'Promise' : 'Cover'} {pet.name}’s fee</Link>}
+                {pet.status === 'listed' && <a className={`button${open ? ' plain' : ''}`} href="#adopt">Ask to adopt {pet.name}</a>}
                 <CopyButton text={`${env.siteUrl}/pets/${pet.slug}`} label="Copy link" />
               </div>
             </div>

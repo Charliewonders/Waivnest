@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from './db';
 
-export type LedgerKind = 'gift' | 'refund' | 'cover_opened' | 'cover_extended' | 'cover_expired' | 'adopted' | 'payout' | 'payout_cancelled';
+export type LedgerKind = 'gift' | 'refund' | 'cover_opened' | 'cover_extended' | 'cover_expired' | 'adopted' | 'payout' | 'payout_cancelled'
+  | 'promise_made' | 'promise_ended' | 'promise_kept' | 'promise_missed';
 
 export interface LedgerLine {
   seq: number;

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { join, recover, requireAdmin, requireUser, signIn, signOut } from '@/lib/auth';
-import { applyForm, check, giftForm, joinForm, messageForm, petForm, recoverForm, signInForm, type FormState } from '@/lib/checks';
+import { applyForm, check, giftForm, joinForm, messageForm, payPageForm, petForm, promiseForm, recoverForm, signInForm, type FormState } from '@/lib/checks';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
 import { limit } from '@/lib/limits';
@@ -11,7 +11,8 @@ import { improvements, patterns, percent, type Change } from '@/lib/model';
 import { openCheckout } from '@/lib/payments';
 import { savePhoto } from '@/lib/photos';
 import { facts, ownPet, score } from '@/lib/pets';
-import { apply, approve, cancelPayout, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, playEnding, Problem, receiveGift, recordPayout, releaseHome, turnDown } from '@/lib/service';
+import { answerPromise, letters, makePromise, savePayPage, saidPaid, takeBack, type Answer } from '@/lib/promises';
+import { apply, approve, approvePayPage, cancelPayout, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, playEnding, Problem, receiveGift, recordPayout, releaseHome, turnDown, turnDownPayPage } from '@/lib/service';
 import { RULES } from '@/lib/rules';
 import { token } from '@/lib/tokens';
 import { z } from 'zod';
@@ -68,6 +69,37 @@ export async function payTest(_: FormState, data: FormData): Promise<FormState> 
   });
   if (!done.ok) return { problem: done.problem };
   redirect(`/gift/${encodeURIComponent(link)}`);
+}
+
+export async function promise(_: FormState, data: FormData): Promise<FormState> {
+  const form = check(promiseForm, data);
+  if (!form.ok) return form.state;
+  const { pet, name, contact } = form.value;
+  const done = await attempt(async () => { await limit('promise', 6, 3600); return makePromise({ petId: pet, name, contact }); });
+  if (!done.ok) return { problem: done.problem, values: { name, contact } };
+  revalidatePath('/', 'layout');
+  redirect(`/promise/${done.value}`);
+}
+
+export async function promiseStep(_: FormState, data: FormData): Promise<FormState> {
+  const link = String(data.get('link') ?? '');
+  const done = await attempt(async () => {
+    await limit('promise-step', 30, 3600);
+    if (data.get('step') === 'paid') { await saidPaid(link); return 'Thank you.'; }
+    await takeBack(link);
+    return 'The promise is taken back.';
+  });
+  revalidatePath('/', 'layout');
+  return done.ok ? { done: done.value } : { problem: done.problem };
+}
+
+export async function payPage(_: FormState, data: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const form = check(payPageForm, data);
+  if (!form.ok) return form.state;
+  const done = await attempt(async () => { await limit('pay-page', 10, 3600, user.id); await savePayPage(user.id, form.value); });
+  revalidatePath('/', 'layout');
+  return done.ok ? { done: 'Saved. We check the page before donors see it.' } : { problem: done.problem, values: { name: form.value.name, url: form.value.url } };
 }
 
 export async function askToAdopt(_: FormState, data: FormData): Promise<FormState> {
@@ -139,7 +171,7 @@ export async function savePet(_: FormState, data: FormData): Promise<FormState> 
   const done = await attempt(async () => {
     await limit('pet', 20, 3600, user.id);
     const old = id ? await ownPet(user.id, uuid(id)) : null;
-    if (id && (!old || old.status !== 'listed' || old.cover_sen)) throw new Problem('This listing cannot be changed while it has an open cover or a chosen home.');
+    if (id && (!old || old.status !== 'listed' || old.cover_sen || old.promise_until)) throw new Problem('This listing cannot be changed while its fee is covered or a home is chosen.');
     const photos = old && !files.length ? old.photo_ids : [];
     for (const f of files) photos.push(await savePhoto(f, user.id));
     const row = {
@@ -155,8 +187,7 @@ export async function savePet(_: FormState, data: FormData): Promise<FormState> 
       await db()`update waivnest.pets set ${db()({ ...scored, review: 'waiting' })} where id = ${old.id} and owner_id = ${user.id}`;
       return old.id;
     }
-    const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-    const code = Array.from(crypto.getRandomValues(new Uint32Array(6)), (n) => alphabet[n % alphabet.length]).join('');
+    const code = letters(6);
     const slug = `${v.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pet'}-${token(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
     const [pet] = await db()<{ id: string }[]>`insert into waivnest.pets ${db()({ ...scored, code, slug, owner_id: user.id })} returning id`;
     return pet!.id;
@@ -175,10 +206,11 @@ export async function deskAction(_: FormState, data: FormData): Promise<FormStat
     if (step === 'confirm') return (await confirmAsRescuer(user.id, id)) ? 'The adoption is complete.' : 'Confirmed. The adopter confirms next, from their own link.';
     if (step === 'withdraw') {
       const [row] = await db()`update waivnest.pets p set status = 'withdrawn' where id = ${id} and owner_id = ${user.id} and status = 'listed'
-        and not exists (select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'open') returning id`;
-      if (!row) throw new Problem('A pet with an open cover or a chosen home cannot be removed yet.');
+        and not exists (select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'open') and not exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status = 'open') returning id`;
+      if (!row) throw new Problem('A pet whose fee is covered, or with a chosen home, cannot be removed yet.');
       return 'removed';
     }
+    if (step === 'received' || step === 'not-received' || step === 'decline' || step === 'returned') return answerPromise(user.id, id, step satisfies Answer);
     throw new Problem('That step is not available.');
   });
   if (done.ok && done.value === 'removed') redirect('/desk');
@@ -200,6 +232,8 @@ export async function adminAction(_: FormState, data: FormData): Promise<FormSta
       return 'Payout recorded in the ledger.';
     }
     if (step === 'cancel') { await cancelPayout(id); return 'Payout cancelled and the pet is listed again.'; }
+    if (step === 'pay-page') { await approvePayPage(id); return 'Donors can now pay this rescuer directly.'; }
+    if (step === 'no-pay-page') { await turnDownPayPage(id); return 'Payment page turned down.'; }
     if (step === 'answered') { await db()`update waivnest.messages set handled = true where id = ${id}`; return 'Marked as answered.'; }
     throw new Problem('That step is not available.');
   });

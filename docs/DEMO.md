@@ -1,4 +1,4 @@
-# Demo video, 2 minutes 40 seconds
+# Demo video, 2 minutes 48 seconds
 
 Record the real site at 1920 by 1080. Captions on. Reset the example pets first, so the ledger starts empty.
 
@@ -10,11 +10,12 @@ Record the real site at 1920 by 1080. Captions on. Reset the example pets first,
 | 0:36 | The receipt with the four steps | The money is not spent yet. It is a promise for 30 days. |
 | 0:46 | Press Miso is adopted | She goes home. The rescuer is paid, and the donor sees which pet their money helped. |
 | 0:58 | Cover Kopi, press 30 days pass | If nobody adopts the pet, nothing is lost. The same money covers another one. |
-| 1:12 | Home page slider and the 100 bars | Some promises are never used, so the fund can cover more pets than it has cash for. The model works out how many, so the money is enough 99 times in 100. |
-| 1:34 | Notebook: the ten-group chart, then the fund test | We tested it on rescuers the model had never seen, and checked that its chances match what really happened. |
-| 1:54 | Estimate page: enter a pet, press Estimate | A rescuer can try any pet and see what goes with a better chance. |
-| 2:08 | Phone view: list a pet with a photo | Listing a pet takes a few minutes on a phone. |
-| 2:20 | Ledger, press Check every line | Every gift and payout is public, and your own browser checks it. |
-| 2:32 | Home page | Waivnest. Adoption fees, paid when a pet goes home. |
+| 1:12 | Luna's page: Promise Luna's fee, then the page that asks for payment after she is home | Some shelters take payments themselves. Then the donor pays nothing until the pet is home, and pays the shelter directly. |
+| 1:26 | Home page slider and the 100 bars | Some promises are never used, so the fund can cover more pets than it has cash for. The model works out how many, so the money is enough 99 times in 100. |
+| 1:46 | Notebook: the ten-group chart, then the fund test | We tested it on rescuers the model had never seen, and checked that its chances match what really happened. |
+| 2:04 | Estimate page: enter a pet, press Estimate | A rescuer can try any pet and see what goes with a better chance. |
+| 2:16 | Phone view: list a pet with a photo | Listing a pet takes a few minutes on a phone. |
+| 2:28 | Ledger, press Check every line | Every gift and payout is public, and your own browser checks it. |
+| 2:40 | Home page | Waivnest. Adoption fees, paid when a pet goes home. |
 
-Record 1:34 after the notebook has run on the real data. Do not show the practice results as findings.
+Record 1:46 after the notebook has run on the real data. Do not show the practice results as findings.

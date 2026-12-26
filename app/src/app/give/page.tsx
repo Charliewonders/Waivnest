@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { GiveForm } from '@/components/forms';
 import { PetPhoto } from '@/components/Pet';
 import { env } from '@/lib/env';
 import { rm } from '@/lib/money';
-import { petBySlug } from '@/lib/pets';
+import { donorPath, needsDonor, petBySlug } from '@/lib/pets';
 import { RULES } from '@/lib/rules';
 
 export const metadata: Metadata = { title: 'Give', description: 'Cover a shelter pet’s adoption fee. The money is spent only when the pet goes home.', alternates: { canonical: '/give' } };
@@ -12,13 +13,14 @@ export const metadata: Metadata = { title: 'Give', description: 'Cover a shelter
 export default async function Give({ searchParams }: PageProps<'/give'>) {
   const s = await searchParams;
   const found = typeof s.pet === 'string' ? await petBySlug(s.pet) : null;
-  const need = found && found.status !== 'adopted' && !found.cover_sen ? Math.min(found.fee_sen, RULES.maxCoverSen) - found.named_sen : 0;
+  if (found && found.direct && needsDonor(found)) redirect(donorPath(found));
+  const need = found && found.fund && needsDonor(found) ? Math.min(found.fee_sen, RULES.maxCoverSen) - found.named_sen : 0;
   const pet = found && need > 0 ? found : null;
   return (
     <div className="page wrap two start">
       <div className="stack-l">
         <h1>{pet ? `Cover ${pet.name}’s adoption fee` : 'Give to the fund'}</h1>
-        {found && !pet && <p className="message">{found.status === 'adopted' ? `${found.name} has gone home.` : found.fee_sen === 0 ? `${found.name} has no adoption fee.` : `${found.name}’s fee is already given.`} This gift helps the next pet.</p>}
+        {found && !pet && <p className="message">{found.status === 'adopted' ? `${found.name} has gone home.` : found.fee_sen === 0 ? `${found.name} has no adoption fee.` : !found.fund && !found.promise_until ? `${found.name}’s fee is paid straight to the rescuer, not from the fund.` : `${found.name}’s fee is already covered.`} This gift helps the next pet.</p>}
         {s.cancelled && <p className="message">The payment was cancelled and nothing was taken.</p>}
         <GiveForm pet={pet ? { id: pet.id, name: pet.name, feeSen: Math.min(pet.fee_sen, RULES.maxCoverSen), givenSen: Math.min(pet.named_sen, pet.fee_sen, RULES.maxCoverSen) } : null} submit="Continue to payment" />
         <p className="small muted">

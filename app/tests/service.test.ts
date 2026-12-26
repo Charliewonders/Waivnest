@@ -10,7 +10,7 @@ let rescuer = '', other = '';
 
 async function addPet(over: Record<string, unknown> = {}): Promise<string> {
   const code = Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)]).join('');
-  const [p] = await sql<{ id: string }[]>`insert into waivnest.pets ${sql({ code, slug: code.toLowerCase(), owner_id: rescuer, name: 'Kopi', species: 'dog', age_months: 48, sex: 'male', size: 'medium', coat: 'short', health: 'healthy', fee_sen: 28000, p30: 0.4, p30_covered: Math.max(0.4, Number(over.p30 ?? 0)), p100: 0.4, model_version: 'x', review: 'approved', ...over })} returning id`;
+  const [p] = await sql<{ id: string }[]>`insert into waivnest.pets ${sql({ code, slug: code.toLowerCase(), owner_id: rescuer, name: 'Kopi', species: 'dog', age_months: 48, sex: 'male', size: 'medium', coat: 'short', health: 'healthy', fee_sen: 28000, p30: 0.4, p30_covered: Math.max(0.4, Number(over.p30 ?? 0)), p100: 0.4, model_version: 'x', review: 'approved', sample: true, ...over })} returning id`;
   return p!.id;
 }
 const gift = async (amountSen: number, petId: string | null = null) => {
@@ -30,7 +30,7 @@ const open = () => sql`select * from waivnest.covers where status = 'open'`;
 
 beforeEach(async () => {
   await sql.unsafe(`set search_path to waivnest; alter table ledger disable trigger all;
-    truncate gift_uses, payouts, covers, applications, gifts, ledger, sessions, webhook_events, settings, pets, photos, users, rate_limits cascade; alter table ledger enable trigger all; reset search_path`);
+    truncate promises, gift_uses, payouts, covers, applications, gifts, ledger, sessions, webhook_events, settings, pets, photos, users, rate_limits cascade; alter table ledger enable trigger all; reset search_path`);
   const rows = await sql<{ id: string }[]>`insert into waivnest.users (email, name, password_hash, recovery_hash) values ('a@example.com', 'Rescuer A', 'x', 'x'), ('b@example.com', 'Rescuer B', 'x', 'x') returning id`;
   rescuer = rows[0]!.id; other = rows[1]!.id;
 });
@@ -226,7 +226,7 @@ describe('people can only do what is theirs to do', () => {
     await expect(sql`truncate waivnest.ledger`).rejects.toThrow(/cannot be changed/);
   });
   it('test endings work only on example pets', async () => {
-    const pet = await addPet(); await gift(28000, pet);
+    const pet = await addPet({ sample: false, review: 'waiting' }); await gift(28000, pet);
     await expect(s.playEnding(pet, 'adopted')).rejects.toThrow(s.Problem);
   });
   it('a rejected listing gets no cover and no requests', async () => {
@@ -254,7 +254,7 @@ describe('estimates', () => {
 
 describe('the test site', () => {
   it('puts example pets back for the next visitor and leaves real listings alone', async () => {
-    const example = await addPet({ sample: true }), left = await addPet({ sample: true, owner_id: other }), listed = await addPet();
+    const example = await addPet({ sample: true }), left = await addPet({ sample: true, owner_id: other }), listed = await addPet({ sample: false, review: 'waiting' });
     for (const id of [example, left, listed]) await gift(28000, id);
     await s.playEnding(example, 'adopted');
     await sql`update waivnest.pets set adopted_at = now() - interval '11 minutes' where id = ${example}`;

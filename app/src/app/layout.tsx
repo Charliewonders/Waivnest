@@ -8,6 +8,7 @@ import { currentUser } from '@/lib/auth';
 import { UPDATED } from '@/lib/content';
 import { day } from '@/lib/dates';
 import { env } from '@/lib/env';
+import { directState } from '@/lib/promises';
 import './globals.css';
 
 const about = 'Pay a shelter pet’s adoption fee. The money is spent only when the pet goes home.';
@@ -24,11 +25,12 @@ export default async function Layout({ children }: { children: ReactNode }) {
   const jar = await cookies();
   const theme = jar.get('theme')?.value;
   const user = await currentUser().catch(() => null);
+  const real = !env.live && (await directState().catch(() => null))?.open;
   return (
     <html lang="en" data-theme={theme === 'dark' || theme === 'light' ? theme : undefined} suppressHydrationWarning>
       <body>
         <a className="skip" href="#content">Skip to content</a>
-        {!env.live && <aside className="notice" aria-label="About this site"><p className="wrap">Test site. The pets are examples and no real money is taken.</p></aside>}
+        {!env.live && <aside className="notice" aria-label="About this site"><p className="wrap">{real ? 'The fund and the example pets use test money. All other pets are real, and their rescuers are paid directly.' : 'Test site. The pets are examples and no real money is taken.'}</p></aside>}
         <Header signedIn={!!user} />
         <main id="content" tabIndex={-1} style={{ outline: 0 }}>{children}</main>
         <Footer />

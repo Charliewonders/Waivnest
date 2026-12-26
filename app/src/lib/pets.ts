@@ -2,6 +2,8 @@ import 'server-only';
 import { db } from './db';
 import { env } from './env';
 import { coveredChance, outlook, type PetFacts } from './model';
+import { DIRECT } from './promises';
+import { byFund } from './service';
 
 export interface Pet {
   id: string; code: string; slug: string; owner_id: string; name: string; species: 'dog' | 'cat'; age_months: number;
@@ -10,16 +12,24 @@ export interface Pet {
   photo_ids: string[]; photo_path: string | null; photo_alt: string; photo_credit: string; photo_focus: string; sample: boolean;
   review: 'waiting' | 'approved' | 'rejected'; status: 'listed' | 'chosen' | 'adopted' | 'withdrawn';
   p30: number; p30_covered: number; p100: number; named_sen: number; listed_at: Date; adopted_at: Date | null;
+  /** The rescuer is paid straight by a donor, on a payment page that has been checked. */
+  direct: boolean;
+  /** Money from the fund may cover this pet. */
+  fund: boolean;
+  promise_until: Date | null; marked: boolean;
   rescuer: string; cover_sen: number | null; cover_until: Date | null;
 }
 
 const columns = () => db()`
   p.id, p.code, p.slug, p.owner_id, p.name, p.species, p.age_months, p.sex, p.size, p.coat, p.mixed, p.health, p.vaccinated, p.dewormed,
   p.sterilised, p.fee_sen, p.photo_count, p.story, p.area, p.photo_ids, p.photo_path, p.photo_alt, p.photo_credit, p.photo_focus, p.sample,
-  p.review, p.status, p.p30, p.p30_covered, p.p100, p.listed_at, p.adopted_at, case when c.id is null then coalesce(n.named_sen, 0) else 0 end as named_sen, u.name as rescuer, c.amount_sen as cover_sen, c.expires_at as cover_until`;
+  p.review, p.status, p.p30, p.p30_covered, p.p100, p.listed_at, p.adopted_at, case when c.id is null then coalesce(n.named_sen, 0) else 0 end as named_sen, u.name as rescuer, c.amount_sen as cover_sen, c.expires_at as cover_until,
+  ${DIRECT(db())} as direct, ${byFund(db())} as fund, r.expires_at as promise_until,
+  p.sample and exists (select 1 from waivnest.pets x where not x.sample and x.review = 'approved' and x.status in ('listed', 'chosen', 'adopted')) as marked`;
 const source = () => db()`
   waivnest.pets p join waivnest.users u on u.id = p.owner_id left join waivnest.covers c on c.pet_id = p.id and c.status = 'open'
-  left join waivnest.named_money n on n.pet_id = p.id`;
+  left join waivnest.named_money n on n.pet_id = p.id
+  left join waivnest.promises r on r.pet_id = p.id and r.status = 'open'`;
 
 /** With real money on, sample pets are never shown. */
 const shown = () => db()`p.review = 'approved' and p.status in ('listed', 'chosen', 'adopted') and (${!env.live} or not p.sample)`;
@@ -36,9 +46,9 @@ export async function listPets(f: Filter = {}): Promise<Pet[]> {
   return sql<Pet[]>`
     select ${columns()} from ${source()} where ${shown()}
       ${f.species ? sql`and p.species = ${f.species}` : sql``}
-      ${f.cover === 'open' ? sql`and c.id is not null` : f.cover === 'needed' ? sql`and c.id is null and p.status <> 'adopted' and p.fee_sen > 0` : sql``}
+      ${f.cover === 'open' ? sql`and (c.id is not null or r.id is not null)` : f.cover === 'needed' ? sql`and c.id is null and r.id is null and p.status <> 'adopted' and p.fee_sen > 0` : sql``}
       ${words.length ? words.map((w) => sql`and ${text} ilike ${like(w)}`) : sql``}
-    order by ${first} ${order} limit ${f.limit ?? 60}`;
+    order by ${first} p.sample, ${order} limit ${f.limit ?? 60}`;
 }
 const like = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
@@ -69,5 +79,9 @@ export function facts(p: Pick<Pet, 'species' | 'age_months' | 'sex' | 'size' | '
 export const score = (p: Parameters<typeof facts>[0]) => ({ ...outlook(facts(p)), covered: coveredChance(facts(p)) });
 
 export const photoUrls = (p: Pick<Pet, 'photo_ids' | 'photo_path'>): string[] => (p.photo_path ? [p.photo_path] : p.photo_ids.map((id) => `/photo/${id}`));
-/** The chance to show: once a cover is open, the adopter no longer pays that part of the fee. */
-export const chanceNow = (p: Pick<Pet, 'p30' | 'p30_covered' | 'cover_sen'>): number => (p.cover_sen ? p.p30_covered : p.p30);
+/** The chance to show: once a cover or promise is open, the adopter no longer pays that part of the fee. */
+export const chanceNow = (p: Pick<Pet, 'p30' | 'p30_covered' | 'cover_sen' | 'promise_until'>): number => (p.cover_sen || p.promise_until ? p.p30_covered : p.p30);
+
+/** Can a donor pay this pet's fee now, and where do they start? */
+export const needsDonor = (p: Pet): boolean => p.fee_sen > 0 && !p.cover_sen && !p.promise_until && (p.status === 'listed' || p.status === 'chosen') && (p.fund || (p.direct && p.review === 'approved'));
+export const donorPath = (p: Pick<Pet, 'direct' | 'slug'>): string => `${p.direct ? '/promise' : '/give'}?pet=${p.slug}`;
