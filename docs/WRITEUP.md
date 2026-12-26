@@ -89,7 +89,7 @@ PetFinder.my already has the listings, the rescuers and a record of adoptions. A
 - The listings are years old and the model needs recent ones before real money depends on it.
 - The model does not see temper or the photo itself.
 - Nothing can force a donor to keep a promise.
-- A dishonest rescuer could report a false adoption. Listings are checked by a person, both sides confirm, payouts wait 14 days and covers are capped. Real money also needs an identity check of each rescuer.
+- A dishonest rescuer could report a false adoption. Listings are checked by a person and both sides confirm. In the fund, payouts wait 14 days and covers are capped, and real money needs an identity check. When a donor pays directly, only the check of the rescuer's payment page and the donor's own judgment stand in the way.
 - A low chance is a reason to help a pet first. It says nothing about how good a companion it would be.
 
 **Site:** https://waivnest.vercel.app

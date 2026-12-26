@@ -10,7 +10,7 @@ export default function Terms() {
   return (
     <div className="page wrap"><div className="prose">
       <h1>Terms</h1>
-      <p className="lead">{env.live ? `The fund is held by ${env.fundHolder}. Waivnest is the software that runs it.` : 'The fund and the example pets use test money. For every other pet, donors pay the rescuer directly with real money.'}</p>
+      <p className="lead">{env.live ? `The fund is held by ${env.fundHolder}. Waivnest is the software that runs it.` : 'The fund and the example pets use test money. A promise for any other pet is real money, and the donor pays it straight to the rescuer.'}</p>
       <h2>Giving</h2><ul>
         <li>A gift is used only for adoption fees. It is spent when a covered pet is adopted.</li>
         <li>Choosing a pet puts it first in line. It does not guarantee that this pet is adopted or that your gift pays for it.</li>

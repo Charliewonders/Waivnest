@@ -42,11 +42,15 @@ const reach = z.string().trim().transform((v, ctx) => {
 });
 export const promiseForm = z.object({ pet: z.uuid(), name: line(80, 'Enter your name.'), contact: reach });
 
+/** Short links can be pointed somewhere else after they were checked. */
+const SHORT = /(^|\.)(bit\.ly|tinyurl\.com|t\.co|goo\.gl|is\.gd|ow\.ly|cutt\.ly|rebrand\.ly|shorturl\.at|linktr\.ee|lnk\.bio|tiny\.cc|rb\.gy|s\.id)$/;
+
 export const payPageForm = z.object({
   name: line(100, 'Enter the name a donor will see on the payment page.'),
   url: z.string().trim().max(300, 'Use a shorter address.').transform((v, ctx) => {
     try {
       const u = new URL(v);
+      if (SHORT.test(u.hostname)) { ctx.addIssue({ code: 'custom', message: 'Enter the full address of the page itself, not a short link.' }); return z.NEVER; }
       if (u.protocol === 'https:' && !u.username && !u.password && !u.port && /^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(u.hostname)) return u.href;
     } catch { /* not an address */ }
     ctx.addIssue({ code: 'custom', message: 'Enter the full address, starting with https://.' });

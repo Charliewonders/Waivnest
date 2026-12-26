@@ -13,12 +13,14 @@ A pet's fee can be paid in two ways. The rescuer decides which.
 ## Paid straight to the rescuer
 
 1. The rescuer opens **Your pets > Payment page** and enters the address of their own donation page or payment link, and the name a donor will see on it.
-2. The fund desk checks it at `/admin`. Ask the rescuer through a contact you found yourself, such as the number on their official site, and compare the name with their registration. Donors never see an unchecked page, and a changed page is hidden until it is checked again.
+2. The fund desk checks it at `/admin`. Ask the rescuer through a contact you found yourself, such as the number on their official site, and compare the name with their registration. Donors never see an unchecked page, and a changed page is hidden until it is checked again. The approval counts only for the exact address and name on your screen. **Take down** removes a page at any time, and everyone who has not paid yet owes nothing.
 3. A donor promises the fee of one pet and gets a private link and a payment reference. Nothing is paid.
 4. When the rescuer and the adopter have both confirmed the adoption, the donor's page shows the payment page, the amount and the reference. The rescuer's desk has a button that writes the message to the donor, by WhatsApp or email.
 5. The rescuer marks the money as received, and the public ledger shows it as real money. If it is not paid in 7 days, the ledger says that too.
 
 If the pet is not adopted in 30 days, the promise ends and nobody owes anything. If a home has been chosen but not confirmed, it gets 14 more days, once.
+
+The fund's protections, such as the 14-day wait and the RM 350 limit, do not apply here, because Waivnest has no money to hold back. Instead, nobody is charged automatically: the donor decides to pay, can ask for proof of the adoption first, and can write to the fund desk. One rescuer can have three real promises that are not settled.
 
 Waivnest does not collect, hold or pass on this money, and it cannot refund it. In Malaysia, a site that only links to a charity's own page is [a grey zone](https://www.rajahtannasia.com/?p=179672) under the guidelines for social fundraising platforms, so ask a lawyer there before promoting it widely. A rescuer who asks the public for donations also needs to be allowed to.
 
@@ -46,7 +48,7 @@ An outside person cannot collect it for them. Stripe does not allow [accepting d
 
 1. The fund holder opens a Stripe account in Malaysia and turns on cards, FPX and GrabPay under **Settings > Payment methods**.
 2. Under **Developers > Webhooks**, add the endpoint `https://YOUR-SITE/api/stripe` with these events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `charge.dispute.funds_withdrawn`.
-3. Create an empty database and run `npm run db:migrate`. Do not run `db:seed`.
+3. Create an empty database and run `npm run db:migrate`. Do not run `db:seed`. Rescuers, real promises and the ledger stay behind in the old database, so let the open promises settle first.
 4. Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `FUND_HOLDER_NAME`, `FUND_HOLDER_REGISTRATION` and `SITE_URL` in the hosting settings. The site refuses to start real payments if one of the first three is missing.
 5. Give RM 20, check the ledger, then refund it in Stripe and check the ledger again.
 

@@ -32,6 +32,9 @@ export const makePromise = (input: { petId: string; name: string; contact: strin
     if (pet.taken) throw new Problem(`Somebody has already promised ${pet.name}’s fee.`);
     const [mine] = await tx<{ n: number }[]>`select count(*)::int as n from waivnest.promises r join waivnest.pets p on p.id = r.pet_id where r.contact = ${input.contact} and r.status in ('open', 'due', 'missed') and not p.sample`;
     if (!pet.sample && mine!.n >= RULES.maxOpenPromises) throw new Problem(`You have ${mine!.n} promises waiting. Keep one of them before you make another.`);
+    const [theirs] = await tx<{ n: number }[]>`select count(*)::int as n from waivnest.promises r join waivnest.pets p on p.id = r.pet_id
+      where p.owner_id = (select owner_id from waivnest.pets where id = ${input.petId}) and r.status in ('open', 'due', 'sent', 'missed') and not p.sample`;
+    if (!pet.sample && theirs!.n >= RULES.maxOpenPerRescuer) throw new Problem('This rescuer already has as many promises as one rescuer can have at a time. Choose another pet, or come back when one is settled.');
     const code = `WN-${letters(6)}`;
     const [row] = await tx<{ token: string }[]>`
       insert into waivnest.promises (token, code, pet_id, amount_sen, donor_name, contact, expires_at)
@@ -50,7 +53,10 @@ export const promiseDue = (tx: Tx, petId: string) => tx<{ amount_sen: number; sa
   update waivnest.promises r set status = 'due', due_at = ${new Date(Date.now() + RULES.promiseDueDays * DAY)} from waivnest.pets p
   where p.id = r.pet_id and r.pet_id = ${petId} and r.status = 'open' returning r.amount_sen, p.sample`;
 
-/** Ends promises that ran out, gives a chosen home a little longer, and marks fees that were not paid in time. */
+/**
+ * Ends promises that ran out, gives a chosen home a little longer, and marks fees that were not paid in time.
+ * The clock stops while a payment page is being checked again, because the donor cannot pay then.
+ */
 export async function tidyPromises(tx: Tx): Promise<void> {
   const over = await tx<(OpenPromise & { chosen: boolean; extended: boolean })[]>`
     select r.id, r.code, r.amount_sen, r.extended, p.code as pet, p.sample, p.status = 'chosen' as chosen from waivnest.promises r join waivnest.pets p on p.id = r.pet_id
@@ -60,8 +66,8 @@ export async function tidyPromises(tx: Tx): Promise<void> {
     else await endPromise(tx, p);
   }
   const late = await tx<OpenPromise[]>`
-    update waivnest.promises r set status = 'missed', closed_at = now() from waivnest.pets p
-    where p.id = r.pet_id and r.status = 'due' and r.due_at <= now() returning r.id, r.code, r.amount_sen, p.code as pet, p.sample`;
+    update waivnest.promises r set status = 'missed', closed_at = now() from waivnest.pets p join waivnest.users u on u.id = p.owner_id
+    where p.id = r.pet_id and r.status = 'due' and r.due_at <= now() and ${DIRECT(tx)} returning r.id, r.code, r.amount_sen, p.code as pet, p.sample`;
   for (const p of late) await write(tx, { kind: 'promise_missed', amount: p.amount_sen, pet: p.pet, ref: p.code, live: !p.sample });
 }
 

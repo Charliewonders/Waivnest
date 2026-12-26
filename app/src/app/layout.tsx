@@ -30,7 +30,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
     <html lang="en" data-theme={theme === 'dark' || theme === 'light' ? theme : undefined} suppressHydrationWarning>
       <body>
         <a className="skip" href="#content">Skip to content</a>
-        {!env.live && <aside className="notice" aria-label="About this site"><p className="wrap">{real ? 'The fund and the example pets use test money. All other pets are real, and their rescuers are paid directly.' : 'Test site. The pets are examples and no real money is taken.'}</p></aside>}
+        {!env.live && <aside className="notice" aria-label="About this site"><p className="wrap">{real ? 'The fund and the example pets use test money. A promise for any other pet is real money, paid to its rescuer.' : 'Test site. The pets are examples and no real money is taken.'}</p></aside>}
         <Header signedIn={!!user} />
         <main id="content" tabIndex={-1} style={{ outline: 0 }}>{children}</main>
         <Footer />

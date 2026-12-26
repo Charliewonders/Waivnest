@@ -31,7 +31,7 @@ beforeEach(async () => {
   const rows = await sql<{ id: string }[]>`insert into waivnest.users (email, name, password_hash, recovery_hash) values ('a@example.com', 'Rescuer A', 'x', 'x'), ('b@example.com', 'Rescuer B', 'x', 'x') returning id`;
   rescuer = rows[0]!.id; other = rows[1]!.id;
   await p.savePayPage(rescuer, { url: PAGE, name: 'Shelter A' });
-  await s.approvePayPage(rescuer);
+  await s.approvePayPage(rescuer, { url: PAGE, name: 'Shelter A' });
 });
 afterAll(() => sql.end());
 
@@ -97,16 +97,42 @@ describe('promises cannot be bent', () => {
   });
   it('stops one person from holding many pets', async () => {
     for (let i = 0; i < 3; i++) await promise(await addPet());
-    await expect(promise(await addPet())).rejects.toThrow(/3 promises/);
+    await p.savePayPage(other, { url: PAGE, name: 'B' }); await s.approvePayPage(other, { url: PAGE, name: 'B' });
+    await expect(promise(await addPet({ owner_id: other }))).rejects.toThrow(/3 promises/);
+    await expect(promise(await addPet(), 'someone@example.com')).rejects.toThrow(/This rescuer already/);
   });
   it('shows no payment page, and takes no promise, until a person has checked it', async () => {
     const pet = await addPet();
     await p.savePayPage(rescuer, { url: 'https://evil.example.org/', name: 'Shelter A' });
     await expect(promise(pet)).rejects.toThrow(s.Problem);
     await p.savePayPage(rescuer, { url: 'https://evil.example.org/', name: 'Shelter A' });
-    await s.approvePayPage(rescuer);
+    await s.approvePayPage(rescuer, { url: 'https://evil.example.org/', name: 'Shelter A' });
     await p.savePayPage(rescuer, { url: 'https://evil.example.org/', name: 'Shelter A' });
     await expect(promise(pet)).resolves.toBeTruthy(); // saving the same page again changes nothing
+  });
+  it('approves only the exact page that was on the checker’s screen', async () => {
+    const seen = { url: 'https://real.example.org/pay', name: 'Shelter B' };
+    await p.savePayPage(other, seen);
+    await p.savePayPage(other, { ...seen, url: 'https://phish.example.org/pay' });
+    await expect(s.approvePayPage(other, seen)).rejects.toThrow(/changed or answered/);
+  });
+  it('stops the clock while a payment page is being checked again', async () => {
+    const pet = await addPet(), link = await promise(pet), next = { url: 'https://new.example.org/', name: 'Shelter A' };
+    await adopt(pet);
+    await p.savePayPage(rescuer, next);
+    await sql`update waivnest.promises set due_at = now() - interval '1 day'`;
+    await s.upkeep();
+    expect((await row(link)).status).toBe('due');
+    await s.approvePayPage(rescuer, next);
+    expect((await row(link)).due_at!.getTime()).toBeGreaterThan(Date.now() + 6 * 86_400_000);
+  });
+  it('frees donors who owe a rescuer whose page is taken down', async () => {
+    const pet = await addPet(), link = await promise(pet);
+    await adopt(pet);
+    await s.turnDownPayPage(rescuer);
+    await s.upkeep();
+    expect((await row(link)).status).toBe('ended');
+    expect((await p.directState()).missed).toBe(0);
   });
   it('lets only the pet’s own rescuer answer', async () => {
     const pet = await addPet(), link = await promise(pet);
@@ -128,7 +154,24 @@ describe('promises cannot be bent', () => {
     for (const bad of ['012 345 6789', 'sam', '+60', 'javascript:alert(1)@']) expect(contact(bad).success).toBe(false);
     const page = (url: string) => payPageForm.safeParse({ name: 'Shelter A', url }).success;
     expect(page(PAGE)).toBe(true);
-    for (const bad of ['http://shelter.org', 'javascript:alert(1)', 'https://a@shelter.org', 'https://127.0.0.1/', 'https://localhost/', 'shelter.org']) expect(page(bad)).toBe(false);
+    for (const bad of ['http://shelter.org', 'javascript:alert(1)', 'https://a@shelter.org', 'https://127.0.0.1/', 'https://localhost/', 'https://bit.ly/abc', 'shelter.org']) expect(page(bad)).toBe(false);
+  });
+});
+
+describe('with real money in the fund', () => {
+  it('pays one adoption once, even when the rescuer edits the payment page in between', async () => {
+    const { env } = await import('@/lib/env');
+    env.live = true;
+    try {
+      const pet = await addPet({ fee_sen: 30000 }), link = await promise(pet);
+      await p.savePayPage(rescuer, { url: 'https://new.example.org/', name: 'Shelter A' });
+      await expect(s.createGift({ amountSen: 30000, petId: pet, donorName: '', utm: {} })).rejects.toThrow(s.Problem);
+      const g = await s.createGift({ amountSen: 500000, petId: null, donorName: '', utm: {} });
+      await s.receiveGift(g.id, { amountSen: 500000, currency: 'myr' });
+      await adopt(pet);
+      expect((await row(link)).status).toBe('due');
+      expect(await sql`select 1 from waivnest.payouts`).toHaveLength(0);
+    } finally { env.live = false; }
   });
 });
 
@@ -148,7 +191,7 @@ describe('real pets and test money stay apart', () => {
     const pet = await addPet({ owner_id: other, review: 'waiting', fee_sen: 20000 });
     const g = await s.createGift({ amountSen: 20000, petId: pet, donorName: '', utm: {} });
     await s.receiveGift(g.id, { amountSen: 20000, currency: 'myr' });
-    await p.savePayPage(other, { url: PAGE, name: 'B' }); await s.approvePayPage(other);
+    await p.savePayPage(other, { url: PAGE, name: 'B' }); await s.approvePayPage(other, { url: PAGE, name: 'B' });
     expect((await sql`select status from waivnest.covers`)[0]!.status).toBe('expired');
   });
   it('shows real pets before examples, and a promised pet needs no donor', async () => {

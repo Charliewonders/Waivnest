@@ -5,12 +5,14 @@ import { MoneyPath } from '@/components/MoneyPath';
 import { day } from '@/lib/dates';
 import { env } from '@/lib/env';
 import { model, patterns } from '@/lib/model';
+import { directState } from '@/lib/promises';
 import { percent } from '@/lib/percent';
 import { RULES } from '@/lib/rules';
 
 export const metadata: Metadata = { title: 'How it works', description: 'How covers, the fund and the adoption estimates work, with the test results.', alternates: { canonical: '/how-it-works' } };
 
-export default function How() {
+export default async function How() {
+  const { open: joined } = await directState();
   const m = model.metrics as Record<string, number>;
   const real = model.trainedOn === 'petfinder';
   const x = (v: number) => 40 + v * 400, y = (v: number) => 300 - v * 280;
@@ -25,8 +27,8 @@ export default function How() {
             <tr><th scope="row">You pay</th><td>Today</td><td>Within {RULES.promiseDueDays} days after the pet goes home</td></tr>
             <tr><th scope="row">Paid to</th><td>{env.live ? env.fundHolder : 'The organisation that holds the fund'}</td><td>The rescuer, on the rescuer’s own page</td></tr>
             <tr><th scope="row">If nobody adopts the pet</th><td>Your money covers another pet</td><td>You owe nothing</td></tr>
-            <tr><th scope="row">What can go wrong</th><td>The fund has to be held by somebody you trust</td><td>A donor may not keep the promise</td></tr>
-            <tr><th scope="row">Real money today</th><td>{env.live ? 'Yes' : 'No, test money until an organisation holds the fund'}</td><td>Yes, for every pet that is not an example</td></tr>
+            <tr><th scope="row">What can go wrong</th><td>The fund has to be held by somebody you trust</td><td>The donor may not pay, or the rescuer may report an adoption that did not happen</td></tr>
+            <tr><th scope="row">Real money today</th><td>{env.live ? 'Yes' : 'No, test money until an organisation holds the fund'}</td><td>{joined ? 'Yes, for every pet that is not an example' : 'Ready, but no rescuer has joined yet'}</td></tr>
           </tbody>
         </table>
         <p className="muted">Pets of rescuers with a checked payment page take promises. All others are covered by the fund. Waivnest never holds a promised fee and takes no share of either.</p>

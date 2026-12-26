@@ -20,10 +20,10 @@ const visible = (sql: Tx | ReturnType<typeof db>) => (env.live ? sql`review = 'a
  * Pets the fund may cover. A pet whose rescuer is paid directly never is. On the test site the
  * money is not real, so it covers only example pets and listings that nobody has checked yet.
  */
-export const byFund = (sql: Tx | ReturnType<typeof db>) => sql`(not ${DIRECT(sql)} and (${env.live} or p.sample or p.review = 'waiting'))`;
+export const byFund = (sql: Tx | ReturnType<typeof db>) => sql`(not ${DIRECT(sql)} and not exists (select 1 from waivnest.promises o where o.pet_id = p.id and o.status = 'open') and (${env.live} or p.sample or p.review = 'waiting'))`;
 
-const openPromises = (tx: Tx, where: ReturnType<Tx>) => tx<OpenPromise[]>`
-  select r.id, r.code, r.amount_sen, p.code as pet, p.sample from waivnest.promises r join waivnest.pets p on p.id = r.pet_id where r.status = 'open' and ${where}`;
+const openPromises = (tx: Tx, where: ReturnType<Tx>, states = ['open']) => tx<OpenPromise[]>`
+  select r.id, r.code, r.amount_sen, p.code as pet, p.sample from waivnest.promises r join waivnest.pets p on p.id = r.pet_id where r.status in ${tx(states)} and ${where}`;
 
 interface OpenCover {
   id: string;
@@ -220,7 +220,8 @@ async function confirm(tx: Tx, applicationId: string, side: 'adopter' | 'rescuer
   await tx`update waivnest.applications set status = 'declined' where pet_id = ${a.pet_id} and status = 'new'`;
   const [cover] = await tx<{ id: string; amount_sen: number }[]>`
     update waivnest.covers set status = 'used', closed_at = now() where pet_id = ${a.pet_id} and status = 'open' returning id, amount_sen`;
-  const [promise] = await promiseDue(tx, a.pet_id);
+  // One adoption is paid once: by the fund, or by the donor who promised.
+  const [promise] = cover ? [] : await promiseDue(tx, a.pet_id);
   await write(tx, { kind: 'adopted', amount: cover?.amount_sen ?? promise?.amount_sen ?? 0, pet: pet.code, live: promise ? !promise.sample : env.live });
   if (cover) {
     const dueAt = env.live ? new Date(Date.now() + RULES.payoutHoldDays * DAY) : new Date();
@@ -304,20 +305,22 @@ export const turnDown = (petId: string): Promise<void> =>
  * Lets donors pay a rescuer on the rescuer's own payment page, once a person has checked it.
  * From then on the fund leaves this rescuer's pets alone.
  */
-export const approvePayPage = (userId: string): Promise<void> =>
+export const approvePayPage = (userId: string, seen: { url: string; name: string }): Promise<void> =>
   withFund(async (tx) => {
-    const [user] = await tx`update waivnest.users set pay_checked_at = now() where id = ${userId} and pay_url <> '' and pay_checked_at is null returning id`;
-    if (!user) throw new Problem('This payment page has already been answered or changed.');
+    const [user] = await tx`update waivnest.users set pay_checked_at = now() where id = ${userId} and pay_url <> '' and pay_url = ${seen.url} and pay_name = ${seen.name} and pay_checked_at is null returning id`;
+    if (!user) throw new Problem('This payment page was changed or answered after you opened this desk. Reload and check it again.');
+    await tx`update waivnest.promises r set due_at = ${new Date(Date.now() + RULES.promiseDueDays * DAY)} from waivnest.pets p where p.id = r.pet_id and p.owner_id = ${userId} and r.status = 'due'`;
     const covers = await tx<{ amount_sen: number; code: string }[]>`update waivnest.covers c set status = 'expired', closed_at = now() from waivnest.pets p
       where p.id = c.pet_id and p.owner_id = ${userId} and c.status = 'open' returning c.amount_sen, p.code`;
     for (const c of covers) await write(tx, { kind: 'cover_expired', amount: c.amount_sen, pet: c.code, live: env.live });
     await syncFund(tx);
   });
 
+/** Refuses a payment page, or takes down one that was checked before. Donors who have not paid owe nothing. */
 export const turnDownPayPage = (userId: string): Promise<void> =>
   withFund(async (tx) => {
     await tx`update waivnest.users set pay_url = '', pay_name = '', pay_checked_at = null where id = ${userId}`;
-    for (const p of await openPromises(tx, tx`p.owner_id = ${userId}`)) await endPromise(tx, p);
+    for (const p of await openPromises(tx, tx`p.owner_id = ${userId}`, ['open', 'due', 'missed'])) await endPromise(tx, p);
   });
 
 /** Used when an adoption falls through inside the holding period. */

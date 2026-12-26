@@ -21,7 +21,7 @@ export default async function PromiseFee({ searchParams }: PageProps<'/promise'>
         <div className="stack"><h1>Promise {pet.name}’s adoption fee</h1>
           <p className="lead">You pay nothing today. When {pet.name} goes home, you pay {rm(pet.fee_sen)} straight to {pet.rescuer}.</p></div>
         <PromiseForm petId={pet.id} submit={`Promise ${rm(pet.fee_sen)}`} />
-        <p className="small muted">{pet.sample ? 'This is an example pet, so nothing is charged at any step.' : 'This is real money, paid on the rescuer’s own payment page. Waivnest never holds it.'}</p>
+        <p className="small muted">{pet.sample ? 'This is an example pet, so nothing is charged at any step.' : 'This is real money, paid on the rescuer’s own payment page. Waivnest never holds it, so it cannot return it. You can ask the rescuer for proof of the adoption before you pay.'}</p>
       </div>
       <div className="stack-l">
         <div className="pet"><div className="photo" style={{ maxWidth: 420 }}><PetPhoto pet={pet} sizes="420px" priority /></div></div>

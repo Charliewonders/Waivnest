@@ -197,14 +197,14 @@ if (process.env.DATABASE_URL) {
   ok(await see(desk, 'Check this rescuer’s payment page first'), 'a real pet is not listed to everyone before its payment page is checked');
   await shot(desk, 'admin-pages');
   await press('Quiet Paws Society', 'Approve', 'Approve payment page');
-  await see(desk, 'No payment pages are waiting');
+  ok(await see(desk, 'Checked '), 'a checked page stays on the desk, so that it can be taken down');
   await press('Bao', 'Approve', 'Approve listing');
   await line('Bao').waitFor({ state: 'detached' });
   await donor.goto(`${base}/pets`);
-  ok((await donor.locator('.pets a.pet').first().textContent()).includes('Bao') && await see(donor, 'All other pets are real'), 'a real pet comes first, and the site says which money is real');
+  ok((await donor.locator('.pets a.pet').first().textContent()).includes('Bao') && await see(donor, 'A promise for any other pet is real money'), 'a real pet comes first, and the site says which money is real');
   await shot(donor, 'pets-mixed');
   await donor.goto(base + bao);
-  await donor.getByRole('link', { name: 'Promise Bao’s fee' }).click();
+  await donor.getByRole('link', { name: 'Promise Bao’s fee' }).click(); await donor.waitForURL(/\/promise\?/); // the pet page has a name box of its own
   await donor.getByLabel('Your name').fill('Sam Lee'); await donor.getByLabel('WhatsApp number or email').fill('+60123456789');
   await donor.getByRole('button', { name: /^Promise RM/ }).click();
   ok(await see(donor, 'You promised Bao’s fee'), 'a donor promises a real pet’s fee');

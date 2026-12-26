@@ -21,12 +21,12 @@ interface Promised { id: string; code: string; amount_sen: number; donor_name: s
 interface Request { id: string; name: string; contact: string; home: string; message: string; status: string; created_at: Date; adopter_confirmed_at: Date | null; rescuer_confirmed_at: Date | null }
 
 /** The donor's side of a fee paid straight to this rescuer. */
-function PromisedFee({ promise: p, pet, payUrl }: { promise: Promised; pet: string; payUrl: string }) {
+function PromisedFee({ promise: p, pet }: { promise: Promised; pet: string }) {
   const sum = rm(p.amount_sen);
   const gone = p.contact === 'Removed';
   const say = p.status === 'open'
     ? messageLink(p.contact, `Your promise for ${pet}`, `Hello ${p.donor_name}, thank you for promising ${pet}'s adoption fee on Waivnest. I will write again when ${pet} goes home. There is nothing to pay until then.`)
-    : messageLink(p.contact, `${pet} is home`, `Hello ${p.donor_name}, ${pet} has gone home. Please open your private Waivnest page and pay the ${sum} you promised, with the reference ${p.code}. My payment page is ${payUrl}. Thank you.`);
+    : messageLink(p.contact, `${pet} is home`, `Hello ${p.donor_name}, ${pet} has gone home. Please open your private Waivnest page and pay the ${sum} you promised, with the reference ${p.code}. Pay only from that page. Thank you.`);
   const [title, text] = {
     open: [`${p.donor_name} promised ${sum}`, `They pay you directly if ${pet} is adopted by ${day(p.expires_at)}. Write to them now, so you know the contact works.`],
     due: [`${p.donor_name} owes you ${sum}`, `Due by ${p.due_at ? day(p.due_at) : ''}. The reference is ${p.code}. Tell them that ${pet} is home, because Waivnest does not send messages by itself.`],
@@ -58,7 +58,6 @@ export default async function Manage({ params, searchParams }: PageProps<'/desk/
   const requests = await db()<Request[]>`select id, name, contact, home, message, status, created_at, adopter_confirmed_at, rescuer_confirmed_at from waivnest.applications where pet_id = ${pet.id} order by created_at desc`;
   const [payout] = await db()<{ amount_sen: number; status: string; due_at: Date; reference: string }[]>`select amount_sen, status, due_at, reference from waivnest.payouts where pet_id = ${pet.id} order by created_at desc limit 1`;
   const [promise] = await db()<Promised[]>`select id, code, amount_sen, donor_name, contact, status, expires_at, due_at from waivnest.promises where pet_id = ${pet.id} and status <> 'ended' order by created_at desc limit 1`;
-  const [pay] = await db()<{ pay_url: string }[]>`select pay_url from waivnest.users where id = ${user.id}`;
   const chosen = requests.find((r) => r.status === 'chosen');
   const open = requests.filter((r) => r.status === 'new');
   const ideas = improvements(facts(pet));
@@ -72,7 +71,7 @@ export default async function Manage({ params, searchParams }: PageProps<'/desk/
         <div className="stack-l">
           {pet.status === 'adopted' && <section className="stack"><h2>Adopted on {day(pet.adopted_at!)}</h2>
             <p className="lead">{promise ? `${rm(promise.amount_sen)} was promised by a donor.` : !payout ? 'No donor had covered the fee.' : payout.status === 'paid' ? `${rm(payout.amount_sen)} was paid. Reference: ${payout.reference}.` : `${rm(payout.amount_sen)} is due on ${day(payout.due_at)}.`}</p></section>}
-          {promise && (pet.status === 'adopted' || promise.status === 'open') && <PromisedFee promise={promise} pet={pet.name} payUrl={pay!.pay_url} />}
+          {promise && (pet.status === 'adopted' || promise.status === 'open') && <PromisedFee promise={promise} pet={pet.name} />}
           {chosen && <section className="stack"><h2>{chosen.name} is adopting {pet.name}</h2><p>{chosen.contact}</p>
             {chosen.rescuer_confirmed_at ? <p className="message">You have confirmed. {chosen.name} confirms next, from their own link.</p> : (
               <div className="actions">

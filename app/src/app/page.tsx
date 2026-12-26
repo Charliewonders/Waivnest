@@ -84,7 +84,7 @@ export default async function Home() {
           <div className="pet" style={{ order: 1 }}><div className="photo" style={{ aspectRatio: '3 / 2' }}><Image src="/pets/animal-06.webp" alt="A cream dog lying down with its paws crossed" fill sizes="(min-width: 900px) 580px, 100vw" style={{ objectPosition: '50% 45%' }} /></div></div>
           <div className="stack">
             <h2 id="rescuer">Caring for a pet that needs a home?</h2>
-            <p className="lead">List it here. When it is adopted, a donor or the fund pays you the fee.</p>
+            <p className="lead">List it here. If a donor promises its fee or the fund covers it, you are paid when it goes home.</p>
             <div className="actions"><Link className="button" href="/join">List a pet</Link><Link className="link" href="/estimate">Estimate its wait first <Icon name="arrow" size={20} /></Link></div>
           </div>
         </div>

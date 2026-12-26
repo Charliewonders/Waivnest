@@ -232,8 +232,8 @@ export async function adminAction(_: FormState, data: FormData): Promise<FormSta
       return 'Payout recorded in the ledger.';
     }
     if (step === 'cancel') { await cancelPayout(id); return 'Payout cancelled and the pet is listed again.'; }
-    if (step === 'pay-page') { await approvePayPage(id); return 'Donors can now pay this rescuer directly.'; }
-    if (step === 'no-pay-page') { await turnDownPayPage(id); return 'Payment page turned down.'; }
+    if (step === 'pay-page') { await approvePayPage(id, { url: String(data.get('url') ?? ''), name: String(data.get('name') ?? '') }); return 'Donors can now pay this rescuer directly.'; }
+    if (step === 'no-pay-page') { await turnDownPayPage(id); return 'Payment page taken down.'; }
     if (step === 'answered') { await db()`update waivnest.messages set handled = true where id = ${id}`; return 'Marked as answered.'; }
     throw new Problem('That step is not available.');
   });
