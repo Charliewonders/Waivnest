@@ -5,7 +5,7 @@ import { playAction } from '@/app/actions';
 import { CopyButton, Form } from '@/components/Form';
 import { Icon } from '@/components/Icon';
 import { MoneyPath } from '@/components/MoneyPath';
-import { PrintButton, Refresh } from '@/components/Small';
+import { PrintButton, Refresh, TopWhen } from '@/components/Small';
 import { DAY, day } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
@@ -58,6 +58,7 @@ export default async function GiftPage({ params }: PageProps<'/gift/[token]'>) {
     : covered ? `${g.name}’s fee is covered` : `Your ${rm(g.amount_sen)} is in the fund`;
   return (
     <div className="page wrap stack-l">
+      <TopWhen changes={title} />
       <header className="split">
         <div className="stack narrow"><h1 className="calm">{title}</h1>
           <p className="lead">{

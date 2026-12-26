@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { playAction, promiseStep } from '@/app/actions';
 import { ConfirmForm, CopyButton, Form } from '@/components/Form';
 import { MoneyPath } from '@/components/MoneyPath';
-import { PrintButton } from '@/components/Small';
+import { PrintButton, TopWhen } from '@/components/Small';
 import { day } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
@@ -40,6 +40,7 @@ export default async function PromisePage({ params }: PageProps<'/promise/[token
   const at = { open: 1, due: 2, missed: 2, sent: 3, kept: 4, ended: 0 }[p.status];
   return (
     <div className="page wrap stack-l">
+      <TopWhen changes={p.status} />
       <header className="split">
         <div className="stack narrow"><h1 className="calm">{words[0]}</h1><p className="lead">{words[1]}</p></div>
         {p.status !== 'ended' && <div className="actions no-print"><CopyButton text={`${env.siteUrl}/promise/${token}`} label="Copy private link" />{p.status === 'kept' && <PrintButton />}</div>}

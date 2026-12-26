@@ -1,11 +1,22 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 
 export function PrintButton() {
   return <button type="button" className="button plain compact" onClick={() => print()}><Icon name="ledger" size={20} />Print receipt</button>;
+}
+
+/** Goes back to the top when the page has news, because the headline and the next button are there. */
+export function TopWhen({ changes }: { changes: string }) {
+  const last = useRef(changes);
+  useEffect(() => {
+    if (last.current === changes) return;
+    last.current = changes;
+    scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [changes]);
+  return null;
 }
 
 /** Reloads the page data every few seconds while a bank payment settles, then stops asking. */
