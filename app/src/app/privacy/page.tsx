@@ -16,7 +16,7 @@ export default function Privacy() {
       <h2>If you list pets</h2><p>Your name or shelter, town, email, the address of your payment page and the name on it, and a scrambled form of your password that cannot be read back. If you ask to be paid, we also keep a note of how we made sure who you are, without ID or account numbers. Photos are redrawn when you upload them, which removes the place and camera details hidden in the file.</p>
       {mailOn() && <><h2>Emails</h2><p>We write only about your own pets, promises and account, and never to sell something. An email is deleted here as soon as it is sent.</p></>}
       <h2>Cookies</h2><p>Up to three: one keeps you signed in, one remembers light or dark, one remembers that you closed the cookie note. There are no trackers and no advertising.</p>
-      <h2>Protection against abuse</h2><p>We count recent requests using a scrambled form of your internet address, deleted within two days. When an adoption is confirmed, the same scrambled form is kept for 90 days, to notice when both sides are one person.</p>
+      <h2>Protection against abuse</h2><p>We count recent requests using a scrambled form of your internet address, deleted within two days. When an adoption is confirmed, the same scrambled form is kept for 90 days, to notice when both sides are one person. When a fee is promised it is kept until you answer, 3 days at most, so that one visitor cannot fill a pet’s page with jokes.</p>
       <h2>See or delete your data</h2><p><Link href="/help#message">Write to us</Link>. Ledger lines stay, because the record would break without them, and they hold no names of people.</p>
       <p className="muted small">Last updated {day(UPDATED)}</p>
     </div></div>

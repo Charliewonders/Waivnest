@@ -18,7 +18,7 @@ import { freshen } from '@/lib/service';
 export const metadata: Metadata = { title: 'Your promise', robots: { index: false } };
 
 interface Row {
-  code: string; amount_sen: number; donor_name: string; contact: string; receipt: string; pay_from: Date | null; denied_at: Date | null; decided: string;
+  code: string; amount_sen: number; donor_name: string; contact: string; receipt: string; earlier_receipts: string[]; pay_from: Date | null; denied_at: Date | null; decided: string;
   status: 'new' | 'open' | 'home' | 'due' | 'sent' | 'asked' | 'kept' | 'missed' | 'ended'; created_at: Date; expires_at: Date; due_at: Date | null; closed_at: Date | null;
   pet_id: string; name: string; slug: string; pet_status: string; sample: boolean; adopted_at: Date | null; rescuer: string; pay_name: string; pay_url: string; pay_checked_at: Date | null;
 }
@@ -27,7 +27,7 @@ export default async function PromisePage({ params }: PageProps<'/promise/[token
   const { token } = await params;
   await freshen().catch(console.error);
   const [p] = await db()<Row[]>`
-    select r.code, r.amount_sen, r.donor_name, r.contact, r.receipt, r.pay_from, r.denied_at, r.decided, r.status, r.created_at, r.expires_at, r.due_at, r.closed_at, p.id as pet_id, p.name, p.slug, p.status as pet_status, p.sample, p.adopted_at,
+    select r.code, r.amount_sen, r.donor_name, r.contact, r.receipt, r.earlier_receipts, r.pay_from, r.denied_at, r.decided, r.status, r.created_at, r.expires_at, r.due_at, r.closed_at, p.id as pet_id, p.name, p.slug, p.status as pet_status, p.sample, p.adopted_at,
       u.name as rescuer, u.pay_name, u.pay_url, u.pay_checked_at
     from waivnest.promises r join waivnest.pets p on p.id = r.pet_id join waivnest.users u on u.id = p.owner_id where r.token = ${token}`;
   if (!p) notFound();
@@ -105,7 +105,7 @@ export default async function PromisePage({ params }: PageProps<'/promise/[token
           <dt>From</dt><dd>{p.donor_name}</dd>
           <dt>To</dt><dd>{p.rescuer}</dd>
           <dt>Amount</dt><dd>{sum}{p.sample ? ', example' : ''}</dd>
-          {p.receipt && <><dt>Your receipt number</dt><dd>{p.receipt}</dd></>}
+          {p.receipt && <><dt>Your receipt number{p.earlier_receipts.length > 0 && 's'}</dt><dd>{[...p.earlier_receipts, p.receipt].join(', ')}</dd></>}
         </dl>
       </section>}
       <div className="actions no-print">

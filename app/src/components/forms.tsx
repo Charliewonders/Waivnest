@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState } from 'react';
-import { askToAdopt, emailLink, estimate, give, joinAction, payPage, promise, recoverAction, recoverLinkAction, savePet, sendMessage, signInAction, type Estimate } from '@/app/actions';
+import { askToAdopt, emailLink, emailStep, estimate, give, joinAction, payPage, promise, recoverAction, recoverLinkAction, savePet, sendMessage, signInAction, type Estimate } from '@/app/actions';
 import type { FormState } from '@/lib/checks';
 import { rm } from '@/lib/money';
 import { percent } from '@/lib/percent';
@@ -145,16 +145,39 @@ export const EmailLinkForm = () => (
   </Form>
 );
 
-export const NewPasswordForm = ({ link }: { link: string }) => (
-  <Form action={recoverLinkAction} submit="Set new password" onDone={(s) => <SaveCode code={s.done!} title="Your password is changed" />}>
-    {(s) => (
-      <>
-        <input type="hidden" name="link" value={link} />
-        <Password name="password" label="New password" hint="At least 10 characters." state={s} autoComplete="new-password" />
-      </>
-    )}
-  </Form>
-);
+/**
+ * The pages behind an emailed link. A link stops working the moment it is used, and the page is drawn
+ * again right then, so what the link was good for is remembered from the first look. Otherwise the new
+ * recovery code would vanish before anybody could save it.
+ */
+export function EmailedLink({ link, works, kind }: { link: string; works: boolean; kind: 'email' | 'password' }) {
+  const [good] = useState(works);
+  if (!good) return (
+    <>
+      <h1 className="calm">This link no longer works</h1>
+      <p className="lead">It has been used or is too old. {kind === 'email' ? 'You can ask for a new one on your desk.' : <Link href="/recover">Ask for a new one</Link>}</p>
+    </>
+  );
+  if (kind === 'email') return (
+    <>
+      <h1 className="calm">Confirm your email</h1>
+      <Form action={emailStep} submit="Confirm my email" once><input type="hidden" name="link" value={link} /><input type="hidden" name="step" value="confirm" /></Form>
+    </>
+  );
+  return (
+    <>
+      <h1 className="calm">Set a new password</h1>
+      <Form action={recoverLinkAction} submit="Set new password" onDone={(s) => <SaveCode code={s.done!} title="Your password is changed" />}>
+        {(s) => (
+          <>
+            <input type="hidden" name="link" value={link} />
+            <Password name="password" label="New password" hint="At least 10 characters." state={s} autoComplete="new-password" />
+          </>
+        )}
+      </Form>
+    </>
+  );
+}
 
 /** What a person at the fund desk writes down before a rescuer can be paid. */
 export function ProofFields() {

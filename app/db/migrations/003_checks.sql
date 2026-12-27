@@ -34,11 +34,14 @@ alter table promises add constraint promises_status_check check (status in ('new
 alter table promises
   add column check_token text unique,
   add column pay_from timestamptz,
+  add column from_key text not null default '',
   add column receipt text not null default '' check (length(receipt) <= 60),
+  add column earlier_receipts text[] not null default '{}',
   add column sent_at timestamptz,
   add column denied_at timestamptz,
   add column decided text not null default '' check (decided in ('', 'paid', 'unpaid'));
 create index promises_contact on promises (contact);
+update promises set sent_at = now() where status = 'sent';
 
 -- Emails that are waiting to be sent. A line is deleted as soon as it has gone out.
 create table mails (
@@ -47,6 +50,7 @@ create table mails (
   subject text not null,
   body text not null,
   tries int not null default 0,
+  try_after timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
 

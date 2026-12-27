@@ -19,8 +19,8 @@ type Sql = Tx | ReturnType<typeof db>;
 /** Is this rescuer paid directly? Expects the rescuer as `u`. */
 export const DIRECT = (sql: Sql) => sql`(u.pay_checked_at is not null and u.pay_url <> '')`;
 
-/** Not settled yet. A rescuer can have only a few of these at a time. */
-const UNSETTLED = ['open', 'home', 'due', 'sent', 'asked', 'missed'];
+/** Still running. A rescuer can have only a few of these at a time. A missed one does not count, or donors who never pay could lock an honest rescuer out. */
+const RUNNING = ['open', 'home', 'due', 'sent', 'asked'];
 export interface OpenPromise { id: string; code: string; amount_sen: number; pet: string; sample: boolean }
 
 const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -32,36 +32,40 @@ export const promised = (feeSen: number): number => Math.min(feeSen, RULES.maxCo
 /** Why this rescuer cannot take another promise now, or null. Example pets have no limit. */
 async function full(tx: Tx, petId: string): Promise<string | null> {
   const [r] = await tx<{ n: number; stuck: boolean }[]>`select count(*)::int as n, coalesce(bool_or(r.status = 'asked'), false) as stuck from waivnest.promises r join waivnest.pets p on p.id = r.pet_id
-    where p.owner_id = (select owner_id from waivnest.pets where id = ${petId}) and r.status in ${tx(UNSETTLED)} and not p.sample`;
+    where p.owner_id = (select owner_id from waivnest.pets where id = ${petId}) and r.status in ${tx(RUNNING)} and not p.sample`;
   if (r!.stuck) return 'We are looking into a payment to this rescuer, so new promises are paused. Choose another pet for now.';
   if (r!.n >= RULES.maxOpenPerRescuer) return 'This rescuer already has as many promises as one rescuer can have at a time. Choose another pet, or come back when one is settled.';
   return null;
 }
 
+/** Counts only promises the donor has answered for, so nobody can use up somebody else's by typing their number. */
+async function tooMany(tx: Tx, contact: string): Promise<string | null> {
+  const [mine] = await tx<{ n: number }[]>`select count(*)::int as n from waivnest.promises r join waivnest.pets p on p.id = r.pet_id where r.contact = ${contact} and r.status in ('open', 'home', 'due', 'asked', 'missed') and not p.sample`;
+  return mine!.n >= RULES.maxOpenPromises ? `You have ${mine!.n} promises waiting. Keep one of them before you make another.` : null;
+}
+
 /**
  * Records a promise. For a real pet it counts for nothing until the donor has answered a message
- * sent to the contact they gave, so a joke neither holds a pet nor reaches the ledger.
+ * sent to the contact they gave, so a joke neither holds a pet nor reaches the ledger. Nobody is
+ * refused because of unanswered promises. One visitor, or one contact, can have only one per pet.
  */
-export const makePromise = (input: { petId: string; name: string; contact: string }): Promise<string> =>
+export const makePromise = (input: { petId: string; name: string; contact: string; from?: string }): Promise<string> =>
   withFund(async (tx) => {
-    const [pet] = await tx<{ name: string; fee_sen: number; sample: boolean; taken: boolean; owner_id: string; rescuer: string; waiting: number }[]>`
-      select p.name, p.fee_sen, p.sample, p.owner_id, u.name as rescuer, exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status = 'open') as taken,
-        (select count(*)::int from waivnest.promises r where r.pet_id = p.id and r.status = 'new') as waiting
+    const [pet] = await tx<{ name: string; fee_sen: number; sample: boolean; taken: boolean; owner_id: string; rescuer: string }[]>`
+      select p.name, p.fee_sen, p.sample, p.owner_id, u.name as rescuer, exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status = 'open') as taken
       from waivnest.pets p join waivnest.users u on u.id = p.owner_id
       where p.id = ${input.petId} and p.status in ('listed', 'chosen') and p.review = 'approved' and p.fee_sen > 0 and ${DIRECT(tx)} and (${!env.live} or not p.sample) for update of p`;
     if (!pet) throw new Problem('This pet does not need a promise any more. Reload the page to see the latest.');
     if (pet.taken) throw new Problem(`Somebody has already promised ${pet.name}’s fee.`);
     if (!pet.sample) {
-      const [mine] = await tx<{ n: number }[]>`select count(*)::int as n from waivnest.promises r join waivnest.pets p on p.id = r.pet_id where r.contact = ${input.contact} and r.status in ('new', 'open', 'home', 'due', 'asked', 'missed') and not p.sample`;
-      if (mine!.n >= RULES.maxOpenPromises) throw new Problem(`You have ${mine!.n} promises waiting. Keep one of them before you make another.`);
-      if (pet.waiting >= RULES.maxNewPerPet) throw new Problem(`Several donors are about to promise ${pet.name}’s fee. Try again in a few days, or choose another pet.`);
-      const no = await full(tx, input.petId);
+      const no = (await tooMany(tx, input.contact)) ?? (await full(tx, input.petId));
       if (no) throw new Problem(no);
+      await dropNew(tx, tx`p.id = ${input.petId} and (r.contact = ${input.contact} or (r.from_key <> '' and r.from_key = ${input.from ?? ''}))`);
     }
     const check = token(), sum = promised(pet.fee_sen);
     const [row] = await tx<{ id: string; token: string }[]>`
-      insert into waivnest.promises (token, code, check_token, pet_id, amount_sen, donor_name, contact, status, expires_at)
-      values (${token()}, ${`WN-${letters(6)}`}, ${check}, ${input.petId}, ${sum}, ${input.name}, ${input.contact}, 'new', ${new Date(Date.now() + RULES.answerDays * DAY)}) returning id, token`;
+      insert into waivnest.promises (token, code, check_token, pet_id, amount_sen, donor_name, contact, from_key, status, expires_at)
+      values (${token()}, ${`WN-${letters(6)}`}, ${check}, ${input.petId}, ${sum}, ${input.name}, ${input.contact}, ${input.from ?? ''}, 'new', ${new Date(Date.now() + RULES.answerDays * DAY)}) returning id, token`;
     if (pet.sample) await start(tx, row!.id);
     else {
       await tell(tx, { user: pet.owner_id }, `${input.name} wants to promise ${pet.name}'s fee`, [`${input.name} wants to pay you ${rm(sum)} when ${pet.name} goes home.`, `The promise starts once they answer. Send them the message on your page within ${RULES.answerDays} days: ${env.siteUrl}/desk/${input.petId}`]);
@@ -73,24 +77,24 @@ export const makePromise = (input: { petId: string; name: string; contact: strin
 /** From here on the promise counts: the pet is held for this donor and the ledger shows it. */
 async function start(tx: Tx, id: string): Promise<void> {
   const [p] = await tx<(OpenPromise & { pet_id: string })[]>`
-    update waivnest.promises r set status = 'open', expires_at = ${new Date(Date.now() + RULES.coverDays * DAY)} from waivnest.pets p
+    update waivnest.promises r set status = 'open', from_key = '', expires_at = ${new Date(Date.now() + RULES.coverDays * DAY)} from waivnest.pets p
     where p.id = r.pet_id and r.id = ${id} and r.status = 'new' returning r.id, r.code, r.amount_sen, r.pet_id, p.code as pet, p.sample`;
   if (!p) throw new Problem('This promise can no longer be confirmed.');
-  await tx`update waivnest.promises set status = 'ended', closed_at = now() where pet_id = ${p.pet_id} and status = 'new'`;
+  await dropNew(tx, tx`p.id = ${p.pet_id}`);
   await write(tx, { kind: 'promise_made', amount: p.amount_sen, pet: p.pet, ref: p.code, live: !p.sample });
 }
 
 /** The donor opened the link that was sent to their own phone or mailbox. Returns their private page. */
 export const answerCheck = (check: string): Promise<string> =>
   withFund(async (tx) => {
-    const [r] = await tx<{ id: string; token: string; status: string; pet_id: string; free: boolean; name: string }[]>`
-      select r.id, r.token, r.status, r.pet_id, p.name, p.status in ('listed', 'chosen') and p.review = 'approved' and ${DIRECT(tx)} and r.expires_at > now()
+    const [r] = await tx<{ id: string; token: string; status: string; pet_id: string; contact: string; free: boolean; name: string }[]>`
+      select r.id, r.token, r.status, r.pet_id, r.contact, p.name, p.status in ('listed', 'chosen') and p.review = 'approved' and ${DIRECT(tx)} and r.expires_at > now()
         and not exists (select 1 from waivnest.promises o where o.pet_id = p.id and o.status = 'open') as free
       from waivnest.promises r join waivnest.pets p on p.id = r.pet_id join waivnest.users u on u.id = p.owner_id where r.check_token = ${check} for update of r, p`;
     if (!r) throw new Problem('This link is not valid.');
     if (r.status !== 'new' && r.status !== 'ended') return r.token; // pressed twice
     if (r.status === 'ended' || !r.free) throw new Problem(`${r.name} does not need your promise any more. You owe nothing.`);
-    const no = await full(tx, r.pet_id);
+    const no = (await tooMany(tx, r.contact)) ?? (await full(tx, r.pet_id));
     if (no) throw new Problem(no);
     await start(tx, r.id);
     return r.token;
@@ -98,7 +102,7 @@ export const answerCheck = (check: string): Promise<string> =>
 
 /** Promises nobody has answered for. They were never in the ledger, so they leave no line there. */
 export const dropNew = (tx: Tx, where: ReturnType<Tx>) => tx`
-  update waivnest.promises r set status = 'ended', closed_at = now() from waivnest.pets p where p.id = r.pet_id and r.status = 'new' and ${where}`;
+  update waivnest.promises r set status = 'ended', from_key = '', closed_at = now() from waivnest.pets p where p.id = r.pet_id and r.status = 'new' and ${where}`;
 
 export async function endPromise(tx: Tx, p: OpenPromise): Promise<void> {
   await tx`update waivnest.promises set status = 'ended', closed_at = now() where id = ${p.id}`;
@@ -165,7 +169,7 @@ export const saidPaid = (link: string, receipt: string): Promise<void> =>
     if (!p) throw new Problem('This page is out of date. Reload it to see the latest.');
     if (p.sample) { await kept(tx, p); return; } // nobody is behind an example rescuer, so the answer comes at once
     if (!/^[\w ./:#-]{4,60}$/.test(receipt)) throw new Problem('Enter the number on your receipt, 4 to 60 characters. It is how we can check if the rescuer does not find the money.');
-    await tx`update waivnest.promises set status = 'sent', closed_at = null, sent_at = now(), receipt = ${receipt}, denied_at = null, decided = '' where id = ${p.id}`;
+    await tx`update waivnest.promises set status = 'sent', closed_at = null, sent_at = now(), earlier_receipts = case when receipt in ('', ${receipt}) then earlier_receipts else array_append(earlier_receipts, receipt) end, receipt = ${receipt}, denied_at = null, decided = '' where id = ${p.id}`;
     await tell(tx, { user: p.owner_id }, `${rm(p.amount_sen)} for ${p.name} is on its way`, [`The donor says it is paid, with the reference ${p.code} and the receipt number ${receipt}.`, `Look for it in your account and answer within ${RULES.moneyDays} days: ${env.siteUrl}/desk/${p.pet_id}`]);
   });
 
@@ -187,20 +191,27 @@ export const decide = (id: string, answer: 'paid' | 'unpaid'): Promise<{ owner: 
     if (answer === 'paid') await kept(tx, p);
     else await tx`update waivnest.promises set status = 'due', due_at = ${new Date(Date.now() + RULES.promiseDueDays * DAY)} where id = ${id}`;
     await queueMail(tx, p.contact, `We looked into your payment for ${p.name}`, [answer === 'paid' ? 'Your payment arrived, and your promise is kept. Thank you.' : `The rescuer’s account does not show the ${rm(p.amount_sen)}. Ask your bank where it went. Your page has the details: ${env.siteUrl}/promise/${p.token}`]);
-    const [w] = await tx<{ n: number }[]>`select count(*)::int as n from waivnest.promises r join waivnest.pets q on q.id = r.pet_id where q.owner_id = ${p.owner_id} and r.decided = 'paid'`;
-    return { owner: p.owner_id, wrong: w!.n };
+    return { owner: p.owner_id, wrong: await wrongs(tx, p.owner_id) };
   });
+
+/** How often this rescuer said that money had not arrived when it had. */
+export async function wrongs(sql: Sql, ownerId: string): Promise<number> {
+  const [w] = await sql<{ n: number }[]>`select count(*)::int as n from waivnest.promises r join waivnest.pets p on p.id = r.pet_id where p.owner_id = ${ownerId} and r.decided = 'paid'`;
+  return w!.n;
+}
 
 export type Answer = 'received' | 'not-received' | 'decline';
 
 /** What the rescuer can say about a promise for their own pet. */
 export const answerPromise = (ownerId: string, id: string, answer: Answer): Promise<string> =>
   withFund(async (tx) => {
-    const [p] = await tx<(OpenPromise & { status: string; contact: string; token: string; name: string })[]>`
-      select r.id, r.code, r.amount_sen, r.status, r.contact, r.token, p.name, p.code as pet, p.sample from waivnest.promises r join waivnest.pets p on p.id = r.pet_id
+    const [p] = await tx<(OpenPromise & { status: string; denied_at: Date | null; contact: string; token: string; name: string })[]>`
+      select r.id, r.code, r.amount_sen, r.status, r.denied_at, r.contact, r.token, p.name, p.code as pet, p.sample from waivnest.promises r join waivnest.pets p on p.id = r.pet_id
       where r.id = ${id} and p.owner_id = ${ownerId} for update of r, p`;
     const can: Record<Answer, string[]> = { received: ['due', 'sent', 'asked', 'missed'], 'not-received': ['sent'], decline: ['new', 'open'] };
     if (!p || !can[answer].includes(p.status)) throw new Problem('This promise has already changed. Reload the page to see the latest.');
+    // Giving in only after the desk was asked still counts as having been wrong.
+    if (answer === 'received' && p.status === 'asked' && p.denied_at) await tx`update waivnest.promises set decided = 'paid' where id = ${p.id}`;
     if (answer === 'received') { await kept(tx, p); return 'The fee is marked as received.'; }
     if (p.status === 'new') { await dropNew(tx, tx`r.id = ${p.id}`); return 'The request is closed.'; }
     if (answer === 'decline') { await endPromise(tx, p); return 'The promise is closed. Another donor can promise the fee.'; }

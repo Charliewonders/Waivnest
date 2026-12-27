@@ -28,14 +28,15 @@ interface Request { id: string; name: string; contact: string; home: string; mes
 function PromisedFee({ promise: p, pet }: { promise: Promised; pet: string }) {
   const sum = rm(p.amount_sen);
   const gone = p.contact === 'Removed';
+  const emailed = mailOn() && p.contact.includes('@');
   const say = p.status === 'new'
-    ? messageLink(p.contact, `Your promise for ${pet}`, `Hello ${p.donor_name}, thank you for offering to pay ${pet}'s adoption fee on Waivnest. Please open this link and confirm that it was you: ${env.siteUrl}/promise/confirm/${p.check_token} There is nothing to pay now.`)
+    ? messageLink(p.contact, `Your promise for ${pet}`, `Hello ${p.donor_name}, thank you for offering to pay ${pet}'s adoption fee on Waivnest. ${emailed ? 'Please open the link in the email we sent you, and look in your spam folder too.' : `Please open this link and confirm that it was you: ${env.siteUrl}/promise/confirm/${p.check_token}`} There is nothing to pay now.`)
     : messageLink(p.contact, `${pet} is home`, `Hello ${p.donor_name}, ${pet} has settled in at a new home. Please open your private Waivnest page and pay the ${sum} you promised, with the reference ${p.code}. Pay only from that page. Thank you.`);
   const [title, text] = {
-    new: [`${p.donor_name} wants to promise ${sum}`, `It counts once they open the link in your message. ${mailOn() && p.contact.includes('@') ? 'We have emailed them too.' : 'Send it now.'} The offer ends on ${day(p.expires_at)}.`],
+    new: [`${p.donor_name} wants to promise ${sum}`, `It counts once they open the link in ${emailed ? 'the email we sent them' : 'your message'}. ${emailed ? 'You can remind them.' : 'Send it now.'} The offer ends on ${day(p.expires_at)}.`],
     open: [`${p.donor_name} promised ${sum}`, `They pay you directly if ${pet} is adopted by ${day(p.expires_at)}. They have answered at this contact.`],
     home: [`${p.donor_name} pays you ${sum} soon`, `${p.held ? `We are checking the adoption and may write to you or the adopter. ` : ''}The donor is asked to pay on ${p.pay_from ? day(p.pay_from) : ''}, if ${pet} is still in the new home.`],
-    due: [`${p.donor_name} owes you ${sum}`, `Due by ${p.due_at ? day(p.due_at) : ''}. The reference is ${p.code}. ${mailOn() && p.contact.includes('@') ? 'We have emailed them.' : 'Write to them now, because Waivnest does not send messages by itself.'}`],
+    due: [`${p.donor_name} owes you ${sum}`, `Due by ${p.due_at ? day(p.due_at) : ''}. The reference is ${p.code}. ${emailed ? 'We have emailed them.' : 'Write to them now, because Waivnest does not send messages by itself.'}`],
     sent: [`${p.donor_name} says ${sum} is paid`, `Look for it in your account with the reference ${p.code} or the receipt number ${p.receipt}. Answer by ${p.sent_at ? day(new Date(p.sent_at.getTime() + RULES.moneyDays * DAY)) : ''}, or we decide.`],
     asked: ['We are looking into this payment', `${p.donor_name} says ${sum} is paid, with the receipt number ${p.receipt}. Look again, because you cannot take new promises until this is settled.`],
     missed: [`${sum} did not arrive in time`, `You can still write to ${p.donor_name}. If it arrives later, mark it as received.`],
@@ -66,7 +67,7 @@ export default async function Manage({ params, searchParams }: PageProps<'/desk/
   const [payout] = await db()<{ amount_sen: number; status: string; due_at: Date; reference: string }[]>`select amount_sen, status, due_at, reference from waivnest.payouts where pet_id = ${pet.id} order by created_at desc limit 1`;
   const promises = await db()<Promised[]>`select r.id, r.code, r.amount_sen, r.donor_name, r.contact, r.status, r.expires_at, r.due_at, r.pay_from, r.sent_at, r.receipt, r.check_token,
     exists (select 1 from waivnest.applications a where a.pet_id = r.pet_id and a.status = 'adopted' and a.held) as held
-    from waivnest.promises r where r.pet_id = ${pet.id} and r.status <> 'ended' order by r.status = 'new', r.created_at desc limit 8`;
+    from waivnest.promises r where r.pet_id = ${pet.id} and r.status <> 'ended' order by r.status = 'new', r.created_at desc limit 20`;
   const promise = promises.find((p) => p.status !== 'new');
   const canUndo = pet.status === 'adopted' && !pet.sample && payout?.status !== 'paid' && !(promise && ['sent', 'asked', 'kept'].includes(promise.status));
   const chosen = requests.find((r) => r.status === 'chosen');

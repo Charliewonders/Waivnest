@@ -74,6 +74,7 @@ Open http://localhost:3000. To open the fund desk, create an account on the site
 |---|---|
 | `npm test` | Money rules, payments, the safety checks, email, and the match between the notebook and the website, on a real Postgres |
 | `npm run test:e2e` | Opens the running site in a browser: every page in light and dark for accessibility, layout from 320 to 1440 pixels, dead links, then a donor, a rescuer, an adopter and the fund desk, then attacks from outside |
+| `node e2e/mail.mjs` | Confirms an email and sets a new password by link, with a small mailbox on your own computer. The file says how to start the site for it |
 | `npm run lint` and `npm run typecheck` | Code checks |
 
 `npm test` clears the tables of the database it uses, so give it one of its own, such as `DATABASE_URL=postgres://localhost/waivnest_test`. It refuses a database without "test" in its name. The browser checks need the address of a Chromium program in `CHROMIUM`.

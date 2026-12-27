@@ -5,9 +5,8 @@ import { adopterConfirms } from '@/app/actions';
 import { ConfirmForm, CopyButton } from '@/components/Form';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
-import { DAY } from '@/lib/dates';
 import { rm } from '@/lib/money';
-import { RULES } from '@/lib/rules';
+import { canSayNo } from '@/lib/service';
 
 export const metadata: Metadata = { title: 'Your adoption request', robots: { index: false } };
 
@@ -17,8 +16,7 @@ export default async function Adoption({ params }: PageProps<'/adoption/[token]'
     select a.status, a.adopter_confirmed_at, p.name, p.slug, u.name as rescuer, p.fee_sen, c.amount_sen as cover_sen,
       (select o.amount_sen from waivnest.payouts o where o.pet_id = p.id and o.status <> 'cancelled' order by o.created_at desc limit 1) as paid_sen,
       (select r.amount_sen from waivnest.promises r where r.pet_id = p.id and r.status in ('open', 'home', 'due', 'sent', 'asked', 'kept') order by r.created_at desc limit 1) as promised,
-      a.status = 'adopted' and not p.sample and p.adopted_at > ${new Date(Date.now() - RULES.payoutHoldDays * DAY)} and not exists (select 1 from waivnest.payouts o where o.pet_id = p.id and o.status = 'paid')
-        and not exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status in ('sent', 'asked', 'kept')) as back
+      ${canSayNo(db())} as back
     from waivnest.applications a join waivnest.pets p on p.id = a.pet_id join waivnest.users u on u.id = p.owner_id
     left join waivnest.covers c on c.pet_id = p.id and c.status = 'open' where a.token = ${token}`;
   if (!a) notFound();

@@ -33,33 +33,31 @@ export async function tell(sql: Sql, who: { user: string } | 'desk', subject: st
 
 let sender: ReturnType<typeof createTransport> | undefined;
 
-/** Sends what is waiting. Runs after the answer has gone to the visitor, and again with the daily job. */
+/**
+ * Sends what is waiting. Runs after the answer has gone to the visitor, and again with the daily job.
+ * Each email is claimed first and sent afterwards, so no database connection waits for the mailbox and
+ * two runs never take the same one. If a run stops halfway, the email is tried again later.
+ */
 export async function sendMail(): Promise<void> {
   if (!mailOn()) return;
-  const secret = await appSecret();
+  const sql = db(), secret = await appSecret();
   for (let i = 0; i < 20; i++) {
-    const again = await db().begin(async (tx) => {
-      const [m] = await tx<{ id: string; to_email: string; subject: string; body: string }[]>`
-        select id, to_email, subject, body from waivnest.mails where tries < 5 and (tries = 0 or created_at < now() - make_interval(mins => tries * tries * 10)) order by id limit 1 for update skip locked`;
-      if (!m) return false;
-      if (!(await within('mail-to', TO_ONE_PERSON, 86_400, keyed(m.to_email, secret).slice(0, 24))) || !(await within('mail', A_DAY, 86_400, 'all'))) {
-        await tx`delete from waivnest.mails where id = ${m.id}`;
-        return true;
-      }
+    const [m] = await sql<{ id: string; to_email: string; subject: string; body: string }[]>`
+      update waivnest.mails set tries = tries + 1, try_after = now() + make_interval(mins => 10 * (tries + 1) * (tries + 1))
+      where id = (select id from waivnest.mails where tries < 5 and try_after <= now() order by id limit 1 for update skip locked) returning id, to_email, subject, body`;
+    if (!m) return;
+    if ((await within('mail-to', TO_ONE_PERSON, 86_400, keyed(m.to_email, secret).slice(0, 24))) && (await within('mail', A_DAY, 86_400, 'all'))) {
       try {
         sender ??= createTransport({
           host: env.mailHost, port: env.mailPort, secure: env.mailPort === 465, requireTLS: env.mailPort !== 465 && env.mailHost !== '127.0.0.1',
-          auth: { user: env.mailUser, pass: env.mailPassword }, connectionTimeout: 8000, socketTimeout: 12_000,
+          auth: { user: env.mailUser, pass: env.mailPassword }, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12_000,
         });
         await sender.sendMail({ from: { name: 'Waivnest', address: env.mailFrom }, to: m.to_email, subject: m.subject, text: m.body });
-        await tx`delete from waivnest.mails where id = ${m.id}`;
       } catch (e) {
         console.error('email not sent:', e instanceof Error ? e.message : e);
-        await tx`update waivnest.mails set tries = tries + 1 where id = ${m.id}`;
-        return false;
+        return;
       }
-      return true;
-    });
-    if (!again) return;
+    }
+    await sql`delete from waivnest.mails where id = ${m.id}`;
   }
 }

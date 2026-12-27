@@ -8,7 +8,7 @@ import { coveredChance, model, outlook, type PetFacts } from './model';
 import { Problem } from './problem';
 import { tell } from './mail';
 import { appSecret } from './keys';
-import { decide, DIRECT, dropNew, endPromise, promiseHome, tidyPromises, type OpenPromise } from './promises';
+import { answerPromise, decide, DIRECT, dropNew, endPromise, promiseHome, tidyPromises, wrongs, type Answer, type OpenPromise } from './promises';
 import { RULES } from './rules';
 import { keyed, token } from './tokens';
 
@@ -297,12 +297,20 @@ export const cameBack = (ownerId: string, petId: string): Promise<void> =>
     await undo(tx, petId);
   });
 
-/** The adopter says the pet is not with them, during the wait. That alone stops the money. */
+/** Can the adopter still say that the pet is not with them? Always in the first days, and after that for as long as the money has not moved. Expects `a` and `p`. */
+export const canSayNo = (sql: Tx | ReturnType<typeof db>) => sql`(a.status = 'adopted' and not p.sample
+  and not exists (select 1 from waivnest.payouts o where o.pet_id = p.id and o.status = 'paid')
+  and not exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status in ('sent', 'asked', 'kept'))
+  and (a.held or p.adopted_at > ${new Date(Date.now() - RULES.payoutHoldDays * DAY)}
+    or exists (select 1 from waivnest.payouts o where o.pet_id = p.id and o.status = 'due')
+    or exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status in ('home', 'due'))))`;
+
+/** The adopter says the pet is not with them. That alone stops the money. */
 export const notWithMe = (link: string): Promise<void> =>
   withFund(async (tx) => {
     const [a] = await tx<{ pet_id: string; pet: string; owner_id: string }[]>`select a.pet_id, p.name as pet, p.owner_id from waivnest.applications a join waivnest.pets p on p.id = a.pet_id
-      where a.token = ${link} and a.status = 'adopted' and p.adopted_at > ${new Date(Date.now() - RULES.payoutHoldDays * DAY)}`;
-    if (!a) throw new Problem('This can only be done in the first days after the adoption. Write to us instead.');
+      where a.token = ${link} and ${canSayNo(tx)}`;
+    if (!a) throw new Problem('This can no longer be undone here. Write to us instead.');
     await undo(tx, a.pet_id);
     await tell(tx, { user: a.owner_id }, `The adopter says ${a.pet} is not with them`, [`The adoption is undone, and ${a.pet} is on the list again. If this is wrong, talk to the adopter first.`]);
   });
@@ -323,6 +331,14 @@ export async function decidePayment(id: string, answer: 'paid' | 'unpaid'): Prom
   if (wrong < RULES.maxWrong) return 'The promise is marked as paid.';
   await turnDownPayPage(owner);
   return `The promise is marked as paid. This rescuer was wrong ${wrong} times, so the payment page is taken down.`;
+}
+
+/** The rescuer's own answer about a promise. It can be the one that shows they were wrong twice. */
+export async function rescuerAnswers(ownerId: string, id: string, answer: Answer): Promise<string> {
+  const before = await wrongs(db(), ownerId), text = await answerPromise(ownerId, id, answer), after = await wrongs(db(), ownerId);
+  if (after === before || after < RULES.maxWrong) return text;
+  await turnDownPayPage(ownerId);
+  return `The fee is marked as received. You have now said ${after} times that money had not arrived when it had, so your payment page is taken down.`;
 }
 
 export const confirmAsRescuer = (ownerId: string, applicationId: string, from = ''): Promise<boolean> =>
@@ -497,7 +513,7 @@ export async function upkeep(): Promise<void> {
     await tx`delete from waivnest.mail_links where expires_at < now()`;
     await tx`delete from waivnest.mails where tries >= 5 or created_at < now() - interval '3 days'`;
     await tx`delete from waivnest.photos f where created_at < now() - interval '1 day' and not exists (select 1 from waivnest.pets p where f.id = any(p.photo_ids))`;
-    await tx`update waivnest.promises set donor_name = 'Removed', contact = 'Removed', receipt = '' where coalesce(closed_at, due_at, created_at) < now() - interval '90 days' and status in ('ended', 'kept', 'missed') and contact <> 'Removed'`;
+    await tx`update waivnest.promises set donor_name = 'Removed', contact = 'Removed', receipt = '', earlier_receipts = '{}' where coalesce(closed_at, due_at, created_at) < now() - interval '90 days' and status in ('ended', 'kept', 'missed') and contact <> 'Removed'`;
     await tx`update waivnest.gifts set status = 'failed' where status = 'pending' and created_at < now() - interval '2 days'`;
     await tx`delete from waivnest.sessions where expires_at < now()`;
     await tx`delete from waivnest.rate_limits where slot < ${Math.floor(Date.now() / 1000) - 172_800}`;

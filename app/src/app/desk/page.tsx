@@ -20,7 +20,7 @@ export default async function Desk() {
     <div className="page wrap stack-l">
       <header className="split"><h1 className="calm">Your pets</h1>
         <div className="actions">{user.role === 'admin' && <Link className="button plain compact" href="/admin">Fund desk</Link>}<Link className="button plain compact" href="/desk/payment">Payment page</Link><Link className="button compact" href="/desk/new">List a pet</Link></div></header>
-      {mailOn() && !user.email_checked_at && <section className="panel stack"><h2>Confirm your email</h2><p>We sent a link to {user.email}. Open it, and we write to you when somebody asks for a pet or promises a fee.</p>
+      {mailOn() && !user.email_checked_at && <section className="panel stack"><h2 className="name">Confirm your email</h2><p>We sent a link to {user.email}. Open it, and we write to you when somebody asks for a pet or promises a fee.</p>
         <Form action={emailStep} submit="Send the link again" compact plain className=""><input type="hidden" name="step" value="send" /></Form></section>}
       {pets.length ? (
         <div className="rows">{pets.map((p) => (

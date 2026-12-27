@@ -13,8 +13,8 @@ import { improvements, patterns, percent, type Change } from '@/lib/model';
 import { openCheckout } from '@/lib/payments';
 import { savePhoto } from '@/lib/photos';
 import { facts, ownPet, score } from '@/lib/pets';
-import { answerCheck, answerPromise, askToLook, letters, makePromise, savePayPage, saidPaid, takeBack, type Answer } from '@/lib/promises';
-import { apply, approve, approvePayPage, cameBack, cancelPayout, checkIdentity, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, decidePayment, judge, notWithMe, playEnding, Problem, receiveGift, recordPayout, releaseHome, turnDown, turnDownPayPage } from '@/lib/service';
+import { answerCheck, askToLook, letters, makePromise, savePayPage, saidPaid, takeBack, type Answer } from '@/lib/promises';
+import { apply, approve, approvePayPage, cameBack, cancelPayout, checkIdentity, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, decidePayment, judge, notWithMe, playEnding, Problem, receiveGift, recordPayout, rescuerAnswers, releaseHome, turnDown, turnDownPayPage } from '@/lib/service';
 import { RULES } from '@/lib/rules';
 import { token } from '@/lib/tokens';
 import { z } from 'zod';
@@ -80,7 +80,7 @@ export async function promise(_: FormState, data: FormData): Promise<FormState> 
   const form = check(promiseForm, data);
   if (!form.ok) return form.state;
   const { pet, name, contact } = form.value;
-  const done = await attempt(async () => { await limit('promise', 6, 3600); return makePromise({ petId: pet, name, contact }); });
+  const done = await attempt(async () => { await limit('promise', 6, 3600); return makePromise({ petId: pet, name, contact, from: await visitorOrNone() }); });
   if (!done.ok) return { problem: done.problem, values: { name, contact } };
   revalidatePath('/', 'layout');
   redirect(`/promise/${done.value}`);
@@ -259,7 +259,7 @@ export async function deskAction(_: FormState, data: FormData): Promise<FormStat
       if (!row) throw new Problem('A pet whose fee is covered, or with a chosen home, cannot be removed yet.');
       return 'removed';
     }
-    if (step === 'received' || step === 'not-received' || step === 'decline') return answerPromise(user.id, id, step satisfies Answer);
+    if (step === 'received' || step === 'not-received' || step === 'decline') return rescuerAnswers(user.id, id, step satisfies Answer);
     throw new Problem('That step is not available.');
   });
   if (done.ok && done.value === 'removed') redirect('/desk');

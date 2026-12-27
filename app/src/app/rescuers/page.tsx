@@ -40,7 +40,7 @@ export default function Rescuers() {
         <h2>The rules, in short</h2>
         <dl className="rows">
           <div className="row"><dt>Most a gift or a promise pays for one pet</dt><dd className="end">{rm(RULES.maxCoverSen)}</dd></div>
-          <div className="row"><dt>Open covers, or promises not settled, for one rescuer</dt><dd className="end">{RULES.maxOpenPerRescuer}</dd></div>
+          <div className="row"><dt>Covers or promises one rescuer can have running</dt><dd className="end">{RULES.maxOpenPerRescuer}</dd></div>
           <div className="row"><dt>How long a cover lasts</dt><dd className="end">{RULES.coverDays} days</dd></div>
           <div className="row"><dt>Extra time once a home is chosen</dt><dd className="end">{RULES.extensionDays} days</dd></div>
           <div className="row"><dt>Our share</dt><dd className="end">None</dd></div>
