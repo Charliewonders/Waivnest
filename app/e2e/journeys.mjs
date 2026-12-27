@@ -141,6 +141,25 @@ await rescuer.getByRole('button', { name: 'Yes, confirm the adoption' }).click()
 ok(await see(rescuer, 'was paid. Reference: TEST'), 'the rescuer is paid once both have confirmed');
 await shot(rescuer, 'desk-paid');
 
+// The amount on the home page is the amount on the page behind it, also when the fee is above the limit.
+{
+  const limited = await person('home button');
+  await limited.goto(base);
+  const button = limited.locator('.hero .button').first();
+  if (/Oyen/.test(await button.innerText())) { // give Oyen a cover, so the button moves to the next pet
+    await limited.goto(`${base}/give?pet=oyen`);
+    await limited.locator('.choice', { hasText: 'the full fee' }).click();
+    await limited.getByRole('button', { name: 'Continue to payment' }).click();
+    await limited.getByRole('button', { name: /in test money/ }).click();
+    await limited.waitForURL(/\/gift\//);
+    await limited.goto(base);
+  }
+  const words = await button.innerText(); const sum = words.match(/RM\s\d+/)?.[0];
+  await button.click(); await limited.waitForURL(/\/(promise|give)\?/);
+  const same = /^Promise/.test(words) ? limited.getByRole('button', { name: `Promise ${sum}`, exact: true }) : limited.locator('main').getByText(sum ?? 'no amount').first();
+  ok(!!sum && await same.waitFor({ timeout: 8000 }).then(() => true, () => false), `the home button and the page behind it say the same amount: ${words}`);
+}
+
 // A fee paid without the fund: a donor promises, the pet goes home, the donor pays the rescuer.
 await donor.goto(`${base}/pets/luna`);
 await donor.getByRole('link', { name: 'Promise Luna’s fee' }).click();

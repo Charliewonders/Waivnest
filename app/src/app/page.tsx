@@ -32,7 +32,7 @@ export default async function Home() {
             <h1>Pay a shelter pet’s adoption fee.</h1>
             <p className="lead">Your money is spent only when the pet goes home. No home in 30 days? It covers another pet.</p>
             <div className="actions">
-              <Link className="button" href={next ? donorPath(next) : '/give'}>{next ? `${next.direct ? 'Promise' : 'Cover'} ${next.name}’s fee, ${rm(next.direct ? next.fee_sen : Math.min(next.fee_sen, RULES.maxCoverSen))}` : 'Give to the fund'}</Link>
+              <Link className="button" href={next ? donorPath(next) : '/give'}>{next ? `${next.direct ? 'Promise' : 'Cover'} ${next.fee_sen > RULES.maxCoverSen ? `${rm(RULES.maxCoverSen)} of ${next.name}’s fee` : `${next.name}’s fee, ${rm(next.fee_sen)}`}` : 'Give to the fund'}</Link>
               <Link className="link" href="/pets">See all pets <Icon name="arrow" size={20} /></Link>
             </div>
           </div>
