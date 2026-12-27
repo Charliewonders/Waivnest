@@ -4,14 +4,14 @@ import { day } from '@/lib/dates';
 import { env } from '@/lib/env';
 import { percent } from '@/lib/percent';
 import { RULES } from '@/lib/rules';
-import { atHome, type matches, type Pair } from '@/lib/trial';
+import { heard, type matches, type Pair } from '@/lib/trial';
 import { ConfirmForm, CopyButton, Form } from './Form';
 import { Icon } from './Icon';
 
 const names = (p: Pair) => `${p.first} and ${p.second}`;
 const pickedName = (p: Pair) => (p.picked === 1 ? p.first : p.second);
 /** Is the 30 days' wait over, and is there a pet we have not heard about? */
-const silent = (p: Pair) => ([[p.first_pet, p.first, p.first_said, 1], [p.second_pet, p.second, p.second_said, 2]] as const).filter(([, , said, which]) => p.status === 'drawn' && p.closes_at! <= new Date() && !said && !atHome(p, which));
+const silent = (p: Pair) => ([[p.first_pet, p.first, 1], [p.second_pet, p.second, 2]] as const).filter(([, , which]) => p.status === 'drawn' && p.closes_at! <= new Date() && !heard(p, which));
 
 const state = (p: Pair): string =>
   p.status === 'open' ? 'Waiting for a donor. Share the link with people who might promise the fee.'
@@ -54,11 +54,13 @@ export function PetTrial({ pair: p, petId }: { pair: Pair; petId: string }) {
     <section className="stack">
       <h2>{name} is in the trial with {other}</h2><p>{text}</p>
       {p.status === 'drawn' && !adopted && (said
-        ? <p className="message"><Icon name="check" />{said === 'home' ? `You told us that ${name} has gone home.` : `You told us that ${name} was still waiting.`}</p>
+        ? <p className="message"><Icon name="check" />{`You told us that ${name} ${{ home: 'has gone home', gone: 'is no longer available', waiting: 'was still waiting' }[said]}.`}</p>
         : <div className="actions">
           <ConfirmForm action={deskAction} fields={{ ...fields, step: 'trial-home' }} open={over ? `Went home by ${day(p.closes_at!)}` : 'Went home without Waivnest'} title={`Did ${name} find a home another way?`} confirm="Yes, take it off the list"
             body={`${name} counts as home and leaves the list.${p.picked === which ? ' The donor owes nothing, because the adoption was not confirmed here.' : ''} This cannot be changed afterwards.`} />
-          {over && <ConfirmForm action={deskAction} fields={{ ...fields, step: 'trial-waiting' }} open="Was still waiting" title={`Was ${name} still waiting on ${day(p.closes_at!)}?`} body={`${name} counts as not home. The listing stays as it is.`} confirm="Yes, still waiting" />}
+          <ConfirmForm action={deskAction} fields={{ ...fields, step: 'trial-gone' }} open="No longer available" title={`Take ${name} off the list?`} confirm="Yes, take it off the list"
+            body={`Use this if ${name} has died, is ill or has moved to another shelter. It counts as not home.${p.picked === which ? ' The donor owes nothing.' : ''} This cannot be changed afterwards.`} />
+          {over && <ConfirmForm action={deskAction} fields={{ ...fields, step: 'trial-waiting' }} open="Was still waiting" title={`Was ${name} still waiting on ${day(p.closes_at!)}?`} body={`${name} counts as not home. The listing stays as it is. This answer cannot be changed afterwards.`} confirm="Yes, still waiting" />}
         </div>)}
     </section>
   );

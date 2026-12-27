@@ -10,7 +10,7 @@ import { tell } from './mail';
 import { appSecret } from './keys';
 import { answerPromise, decide, DIRECT, HELD_BACK, dropNew, endPromise, promiseHome, tidyPromises, wrongs, type Answer, type OpenPromise } from './promises';
 import { RULES } from './rules';
-import { runDraws, tidyTrial } from './trial';
+import { tidyTrial } from './trial';
 import { keyed, token } from './tokens';
 
 
@@ -241,7 +241,8 @@ async function confirm(tx: Tx, applicationId: string, side: 'adopter' | 'rescuer
     update waivnest.covers set status = 'used', closed_at = now() where pet_id = ${a.pet_id} and status = 'open' returning id, amount_sen`;
   // One adoption is paid once: by the fund, or by the donor who promised.
   const [promise] = cover ? [] : await promiseHome(tx, a.pet_id);
-  if (promise ? !promise.sample : cover && env.live) await lookFirst(tx, a.id, pet.owner_id);
+  const [trial] = await tx`select 1 from waivnest.trial_pairs where status = 'drawn' and closes_at > now() and ${a.pet_id} in (first_pet, second_pet)`;
+  if (trial || (promise ? !promise.sample : cover && env.live)) await lookFirst(tx, a.id, pet.owner_id, !!trial);
   await write(tx, { kind: 'adopted', amount: cover?.amount_sen ?? promise?.amount_sen ?? 0, pet: pet.code, live: promise ? !promise.sample : env.live });
   if (cover) {
     const dueAt = env.live ? new Date(Date.now() + RULES.payoutHoldDays * DAY) : new Date();
@@ -258,7 +259,7 @@ async function confirm(tx: Tx, applicationId: string, side: 'adopter' | 'rescuer
  * Real money never follows an adoption that looks wrong until a person has looked at it. The first
  * paid adoption of every rescuer is always looked at. After that, only the ones with a warning sign.
  */
-async function lookFirst(tx: Tx, applicationId: string, ownerId: string): Promise<void> {
+async function lookFirst(tx: Tx, applicationId: string, ownerId: string, trial: boolean): Promise<void> {
   const [owner] = await tx<{ email: string }[]>`select email from waivnest.users where id = ${ownerId}`;
   const own = await contactKey(owner!.email);
   const [f] = await tx<{ first: boolean; own: boolean; donor: string | null; again: boolean; near: boolean; name: string; pet: string; contact_key: string }[]>`
@@ -269,6 +270,7 @@ async function lookFirst(tx: Tx, applicationId: string, ownerId: string): Promis
       a.rescuer_from <> '' and a.rescuer_from = any(a.adopter_from) as near
     from waivnest.applications a join waivnest.pets p on p.id = a.pet_id where a.id = ${applicationId}`;
   const signs = [
+    trial && 'This pet is in the trial, where every adoption is checked', // the picked pet and the other one alike
     f!.first && 'First paid adoption from this rescuer',
     f!.own && 'The adopter gave the rescuer’s own contact',
     f!.donor && (await contactKey(f!.donor)) === f!.contact_key && 'The adopter and the donor gave the same contact',
@@ -277,7 +279,7 @@ async function lookFirst(tx: Tx, applicationId: string, ownerId: string): Promis
   ].filter((s): s is string => !!s);
   if (!signs.length) return;
   await tx`update waivnest.applications set held = true, warnings = ${signs} where id = ${applicationId}`;
-  await tell(tx, 'desk', `Check the adoption of ${f!.pet}`, [`${signs.join('. ')}.`, `No money moves until you have decided: ${env.siteUrl}/admin`]);
+  await tell(tx, 'desk', `Check the adoption of ${f!.pet}`, [`${signs.join('. ')}.`, `Nothing moves on until you have decided: ${env.siteUrl}/admin`]);
 }
 
 /** Undoes an adoption that fell through or never happened, as long as the money has not moved. The pet goes back on the list. */
@@ -448,6 +450,7 @@ export const turnDownPayPage = (userId: string): Promise<void> =>
   withFund(async (tx) => {
     await tx`update waivnest.users set pay_url = '', pay_name = '', pay_checked_at = null, identity_at = null where id = ${userId}`;
     await dropNew(tx, tx`p.owner_id = ${userId}`);
+    await tx`update waivnest.promises r set status = 'ended', from_key = '', closed_at = now() from waivnest.pets p where p.id = r.pet_id and r.status = 'draw' and p.owner_id = ${userId}`;
     for (const p of await openPromises(tx, tx`p.owner_id = ${userId}`, ['open', 'home', 'due', 'missed'])) await endPromise(tx, p);
   });
 
@@ -495,7 +498,6 @@ async function rescore(tx: Tx): Promise<void> {
 
 /** Daily upkeep: covers, waiting test payouts, sample pets, and deleting personal details no longer needed. */
 export async function upkeep(): Promise<void> {
-  await runDraws();
   await withFund(async (tx) => {
     await rescore(tx);
     if (!env.live) {
@@ -528,7 +530,6 @@ export async function upkeep(): Promise<void> {
 
 /** Keeps the fund current even if the daily job is late. Cheap when nothing is due. */
 export async function freshen(): Promise<void> {
-  await runDraws();
   const rows = await db()<{ key: string; value: string }[]>`select key, value from waivnest.settings where key in ('synced_at', 'model')`;
   const now = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   const [over] = env.live ? [] : await db()`

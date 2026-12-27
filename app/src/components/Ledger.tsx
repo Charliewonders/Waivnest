@@ -22,6 +22,7 @@ const WORDS: Record<LedgerKind, (pet: string, sum: string, ref: string) => strin
   trial_left: (_, __, ref) => `Pair ${ref} left the trial before its draw`,
   trial_sealed: (_, __, ref) => `Draw set for pair ${ref}`,
   trial_drawn: (p, _, ref) => `The draw picked ${p}, pair ${ref}`,
+  trial_said: (p, _, ref) => `${p} ${ref.endsWith('home') ? 'found a home without Waivnest' : ref.endsWith('gone') ? 'is no longer available' : 'was still waiting'}, says its rescuer`,
   trial_done: (_, __, ref) => `Trial result, pair ${ref}`,
 };
 const IN = new Set<LedgerKind>(['gift']);

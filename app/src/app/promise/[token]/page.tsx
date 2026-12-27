@@ -16,6 +16,7 @@ import { rm } from '@/lib/money';
 import { showPhone } from '@/lib/phone';
 import { RULES } from '@/lib/rules';
 import { freshen } from '@/lib/service';
+import { runDraws } from '@/lib/trial';
 
 export const metadata: Metadata = { title: 'Your promise', robots: { index: false } };
 
@@ -28,6 +29,7 @@ interface Row {
 
 export default async function PromisePage({ params }: PageProps<'/promise/[token]'>) {
   const { token } = await params;
+  await runDraws().catch(console.error);
   await freshen().catch(console.error);
   const [p] = await db()<Row[]>`
     select r.code, r.amount_sen, r.donor_name, r.contact, r.receipt, r.earlier_receipts, r.pay_from, r.denied_at, r.decided, r.status, r.created_at, r.expires_at, r.due_at, r.closed_at, p.id as pet_id, p.name, p.slug, p.status as pet_status, p.sample, p.adopted_at,

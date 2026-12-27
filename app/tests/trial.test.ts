@@ -7,7 +7,7 @@ import * as p from '@/lib/promises';
 import { RULES } from '@/lib/rules';
 import * as s from '@/lib/service';
 import * as t from '@/lib/trial';
-import { smallestGap, sumUp, verdict } from '@/lib/trial-sum';
+import { pairsFor, smallestGap, sumUp, verdict } from '@/lib/trial-sum';
 
 const sql = db();
 let rescuer = '', other = '', desk = '';
@@ -27,7 +27,7 @@ const ask = (pair: string, contact = '+60123456789') => p.makePairPromise({ pair
 const confirm = async (link: string) => p.answerCheck((await sql<{ check_token: string }[]>`select check_token from waivnest.promises where token = ${link}`)[0]!.check_token);
 const kinds = async () => (await sql<{ kind: string }[]>`select kind from waivnest.ledger order by seq`).map((l) => l.kind);
 /** The draw's time has come. The trigger protects the round and time, so the test steps around it. */
-const numberIsOut = async () => { await sql.unsafe(`alter table waivnest.trial_pairs disable trigger trial_fixed; update waivnest.trial_pairs set draw_at = now() where status = 'sealed'; alter table waivnest.trial_pairs enable trigger trial_fixed`); await t.runDraws(); };
+const numberIsOut = async (rest = false) => { await sql.unsafe(`alter table waivnest.trial_pairs disable trigger trial_fixed; update waivnest.trial_pairs set draw_at = now() where status = 'sealed'; alter table waivnest.trial_pairs enable trigger trial_fixed`); await t.runDraws(rest); };
 const daysPass = async (days: number) => { await sql.unsafe(`alter table waivnest.trial_pairs disable trigger trial_fixed; update waivnest.trial_pairs set drawn_at = drawn_at - interval '${days} days', closes_at = closes_at - interval '${days} days', final_at = final_at - interval '${days} days'; update waivnest.pets set adopted_at = adopted_at - interval '${days} days'; alter table waivnest.trial_pairs enable trigger trial_fixed`); };
 const enter = async (one: Record<string, unknown> = {}, two: Record<string, unknown> = {}) => { const a = await addPet(one), b = await addPet(two), code = await t.enterTrial(rescuer, a, b); return { a, b, code }; };
 const drawn = async (one = {}, two = {}) => {
@@ -36,6 +36,8 @@ const drawn = async (one = {}, two = {}) => {
   const pair = (await t.pairByCode(e.code))!, picked = pair.picked === 1 ? pair.first_pet : pair.second_pet;
   return { ...e, link, pair, picked, rest: picked === e.a ? e.b : e.a };
 };
+/** A person at the desk looks at every adoption in the trial. */
+const looked = async (petId: string, real = true) => { const [a] = await sql<{ id: string }[]>`select id from waivnest.applications where pet_id = ${petId} and held`; await s.judge(a!.id, real, desk); };
 const adopt = async (petId: string) => {
   const link = await s.apply({ petId, name: 'An adopter', contact: '0123456', home: 'house', message: '', from: 'home-a' });
   const [a] = await sql<{ id: string }[]>`select id from waivnest.applications where token = ${link}`;
@@ -124,7 +126,7 @@ describe('the draw', () => {
     expect(sealed.draw_at!.getTime()).toBe(timeOf(sealed.round!));
     expect(sealed.draw_at!.getTime() - Date.now()).toBeGreaterThan((RULES.drawWait - 1) * 1000);
     expect((await row(link)).status).toBe('draw');
-    await t.runDraws();
+    await t.runDraws(false);
     expect((await t.pairByCode(code))!.status).toBe('sealed');
     await numberIsOut();
     const pair = (await t.pairByCode(code))!;
@@ -148,7 +150,7 @@ describe('the draw', () => {
   it('draws once when many visits come at the same time', async () => {
     const { code } = await enter(); await confirm(await ask(code));
     await sql.unsafe(`alter table waivnest.trial_pairs disable trigger trial_fixed; update waivnest.trial_pairs set draw_at = now(); alter table waivnest.trial_pairs enable trigger trial_fixed`);
-    await Promise.all(Array.from({ length: 6 }, () => t.runDraws()));
+    await Promise.all(Array.from({ length: 6 }, () => t.runDraws(false)));
     expect((await kinds()).filter((k) => k === 'trial_drawn')).toHaveLength(1);
   });
   it('takes one donor for a pair: the second one to answer owes nothing', async () => {
@@ -166,6 +168,23 @@ describe('the draw', () => {
     await expect(sql`update waivnest.trial_pairs set second_pet = ${await addPet()} where code = ${code}`).rejects.toThrow(/cannot be changed/);
     await expect(sql`delete from waivnest.trial_pairs`).rejects.toThrow(/cannot be changed/);
     await expect(t.enterTrial(rescuer, a, await addPet())).rejects.toThrow(s.Problem);
+  });
+  it('is quick when no address answers, and then rests before it asks again', async () => {
+    const pairs = [await enter(), await enter(), await enter()];
+    for (const [i, e] of pairs.entries()) await confirm(await ask(e.code, `+6012345678${i}`));
+    vi.stubGlobal('fetch', vi.fn((_: string, o: RequestInit) => new Promise((_ok, no) => o.signal!.addEventListener('abort', () => no(new Error('too slow'))))));
+    await sql.unsafe(`alter table waivnest.trial_pairs disable trigger trial_fixed; update waivnest.trial_pairs set draw_at = now() - interval '1 minute'; alter table waivnest.trial_pairs enable trigger trial_fixed`);
+    const from = Date.now(); await t.runDraws(false);
+    expect(Date.now() - from).toBeLessThan(3500);
+    const asked = vi.mocked(fetch).mock.calls.length; await t.runDraws();
+    expect(vi.mocked(fetch).mock.calls.length).toBe(asked);
+  });
+  it('owes nothing when the payment page is taken down before the number is out, and still counts the pair', async () => {
+    const { code } = await enter(), link = await ask(code);
+    await confirm(link); await s.turnDownPayPage(rescuer);
+    expect((await row(link)).status).toBe('ended');
+    await numberIsOut();
+    expect((await t.pairByCode(code))!.status).toBe('drawn');
   });
   it('does not let a home be chosen while the number is on its way', async () => {
     const { a, code } = await enter(), link = await s.apply({ petId: a, name: 'An adopter', contact: '0123456', home: 'house', message: '' });
@@ -185,12 +204,12 @@ describe('the 30 days and the result', () => {
   });
   it('counts an adoption on the site the same way for both pets', async () => {
     const { picked, rest, code } = await drawn();
-    await adopt(rest);
+    await adopt(rest); await looked(rest);
     await daysPass(45); await s.upkeep();
     const done = (await t.pairByCode(code))!;
     expect(done.status).toBe('done');
     expect(done.picked === 1 ? [done.first_home, done.second_home] : [done.second_home, done.first_home]).toEqual([false, true]);
-    expect(await t.trialState()).toMatchObject({ pairs: 1, covered: 0, other: 1, silent: 1, decided: false });
+    expect(await t.trialState()).toMatchObject({ pairs: 1, covered: 0, other: 1, silent: { covered: 1, other: 0 }, word: { covered: 0, other: 0 }, decided: false, known: { pairs: 0 } });
     expect(picked).not.toBe(rest);
     expect((await kinds()).at(-1)).toBe('trial_done');
   });
@@ -213,7 +232,35 @@ describe('the 30 days and the result', () => {
     await daysPass(14); await s.upkeep();
     const d = (await t.pairByCode(code))!;
     expect(d.picked === 1 ? [d.first_home, d.second_home] : [d.second_home, d.first_home]).toEqual([true, false]);
-    expect(await t.trialState()).toMatchObject({ covered: 1, other: 0, silent: 0 });
+    expect(await t.trialState()).toMatchObject({ covered: 1, other: 0, silent: { covered: 0, other: 0 }, word: { covered: 1, other: 0 }, known: { pairs: 1 } });
+  });
+  it('checks every adoption, of the picked pet and the other one alike, and waits for the check before it counts', async () => {
+    const { picked, rest, code } = await drawn();
+    for (const id of [picked, rest]) { await adopt(id); expect((await sql<{ warnings: string[] }[]>`select warnings from waivnest.applications where pet_id = ${id} and held`)[0]!.warnings[0]).toMatch(/in the trial/); }
+    await looked(rest);
+    await daysPass(45); await s.upkeep();
+    expect((await t.pairByCode(code))!.status).toBe('drawn');
+    await looked(picked, false); await s.upkeep();
+    expect((await t.pairByCode(code))!.status).toBe('done');
+    expect(await t.trialState()).toMatchObject({ covered: 0, other: 1 });
+  });
+  it('takes one answer for each pet, writes it in the ledger and keeps it, also in the database', async () => {
+    const { picked, rest, link, code } = await drawn();
+    await t.sayWhere(rescuer, picked, 'gone');
+    expect((await row(link)).status).toBe('ended');
+    expect((await sql<{ status: string }[]>`select status from waivnest.pets where id = ${picked}`)[0]!.status).toBe('withdrawn');
+    await expect(t.sayWhere(rescuer, picked, 'home')).rejects.toThrow(/cannot be changed/);
+    await expect(sql`update waivnest.trial_pairs set first_said = 'home', second_said = 'home' where code = ${code}`).rejects.toThrow(/cannot be changed/);
+    expect((await kinds()).at(-2)).toBe('trial_said');
+    await t.sayWhere(rescuer, rest, 'home');
+    await daysPass(45); await s.upkeep();
+    expect(await t.trialState()).toMatchObject({ covered: 0, other: 1, word: { covered: 0, other: 1 } });
+  });
+  it('asks once when the 30 days are over and once more before the end', async () => {
+    const { code } = await drawn(), asked = async () => (await sql<{ a: boolean; r: boolean }[]>`select asked_at is not null as a, reminded_at is not null as r from waivnest.trial_pairs where code = ${code}`)[0]!;
+    await s.upkeep(); expect(await asked()).toEqual({ a: false, r: false });
+    await daysPass(31); await s.upkeep(); expect(await asked()).toEqual({ a: true, r: false });
+    await daysPass(9); await s.upkeep(); expect(await asked()).toEqual({ a: true, r: true });
   });
   it('keeps counting a pair whose donor changed their mind', async () => {
     const { link, code } = await drawn();
@@ -241,5 +288,5 @@ describe('the answer', () => {
     expect(verdict(sumUp(make(40, 30, 60, 70)))).toMatch(/less often/);
     expect(verdict(sumUp(make(40, 40, 38, 82)))).toMatch(/did not show/);
   });
-  it('states honestly what 200 pairs can show', () => { expect(Math.round(smallestGap(200) * 100)).toBe(14); });
+  it('states honestly what 200 pairs can show', () => { expect(Math.round(smallestGap(200) * 100)).toBe(14); expect(pairsFor(0.14)).toBe(200); expect(pairsFor(0.058)).toBeGreaterThan(1100); });
 });

@@ -10,7 +10,7 @@ import { mailOn } from '@/lib/mail';
 import { rm } from '@/lib/money';
 import { ownPet, ownPets, type Pet } from '@/lib/pets';
 import { freshen } from '@/lib/service';
-import { matches, ownPairs } from '@/lib/trial';
+import { matches, ownPairs, runDraws } from '@/lib/trial';
 
 export const metadata: Metadata = { title: 'Your pets', robots: { index: false } };
 
@@ -20,6 +20,7 @@ const state = (p: Pet & { requests: number }): string =>
 
 export default async function Desk({ searchParams }: PageProps<'/desk'>) {
   const user = await requireUser();
+  await runDraws().catch(console.error);
   await freshen().catch(console.error);
   const [pets, pairs, free] = await Promise.all([ownPets(user.id), ownPairs(user.id), matches(user.id)]);
   const gone = z.uuid().safeParse((await searchParams).removed);

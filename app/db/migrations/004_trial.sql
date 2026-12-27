@@ -21,8 +21,11 @@ create table trial_pairs (
   closes_at timestamptz,
   final_at timestamptz,
   -- What the rescuer said about a pet whose adoption was not confirmed on the site.
-  first_said text not null default '' check (first_said in ('', 'home', 'waiting')),
-  second_said text not null default '' check (second_said in ('', 'home', 'waiting')),
+  first_said text not null default '' check (first_said in ('', 'home', 'waiting', 'gone')),
+  second_said text not null default '' check (second_said in ('', 'home', 'waiting', 'gone')),
+  -- When the rescuer was asked where the two pets are, and reminded.
+  asked_at timestamptz,
+  reminded_at timestamptz,
   first_home boolean,
   second_home boolean,
   check (first_pet <> second_pet),
@@ -36,12 +39,13 @@ create unique index trial_second on trial_pairs (second_pet) where status <> 'le
 create index trial_owner on trial_pairs (owner_id);
 alter table trial_pairs enable row level security;
 
--- Once a draw is fixed, neither the pair nor its random number can be changed, whatever the app does.
+-- Once a draw is fixed, neither the pair, its random number nor an answer about a pet can be changed, whatever the app does.
 create function trial_is_fixed() returns trigger language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'DELETE' or (old.first_pet, old.second_pet, old.code, old.first_chance, old.second_chance) is distinct from (new.first_pet, new.second_pet, new.code, new.first_chance, new.second_chance)
     or (old.round is not null and (old.round, old.draw_at) is distinct from (new.round, new.draw_at))
     or (old.picked is not null and (old.picked, old.randomness, old.signature, old.drawn_at, old.closes_at, old.final_at) is distinct from (new.picked, new.randomness, new.signature, new.drawn_at, new.closes_at, new.final_at))
+    or (old.first_said <> '' and old.first_said <> new.first_said) or (old.second_said <> '' and old.second_said <> new.second_said)
     or (old.status in ('sealed', 'drawn', 'done') and new.status in ('open', 'left')) or (old.status = 'done' and new is distinct from old) then
     raise exception 'a trial pair cannot be changed after its draw is fixed, or removed';
   end if;
@@ -55,7 +59,7 @@ alter table promises add constraint promises_status_check check (status in ('new
 
 alter table ledger drop constraint ledger_kind_check;
 alter table ledger add constraint ledger_kind_check check (kind in ('gift', 'refund', 'cover_opened', 'cover_extended', 'cover_expired', 'adopted', 'payout', 'payout_cancelled',
-  'promise_made', 'promise_ended', 'promise_kept', 'promise_missed', 'trial_joined', 'trial_left', 'trial_sealed', 'trial_drawn', 'trial_done'));
+  'promise_made', 'promise_ended', 'promise_kept', 'promise_missed', 'trial_joined', 'trial_left', 'trial_sealed', 'trial_drawn', 'trial_said', 'trial_done'));
 
 do $$ begin
   if exists (select from pg_roles where rolname = 'waivnest_app') then

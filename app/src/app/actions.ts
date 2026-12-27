@@ -263,10 +263,11 @@ export async function deskAction(_: FormState, data: FormData): Promise<FormStat
     if (step === 'returned') { await cameBack(user.id, id); return 'The pet is back on the list, and nobody owes anything.'; }
     if (step === 'trial-join') { await enterTrial(user.id, id, uuid(data.get('with'))); return 'The two pets are in the trial. Share their link with donors.'; }
     if (step === 'trial-leave') { await leaveTrial(user.id, id); return 'The pair has left the trial.'; }
-    if (step === 'trial-home' || step === 'trial-waiting') { const said = await sayWhere(user.id, id, step === 'trial-home' ? 'home' : 'waiting'); if (step === 'trial-home') return 'trial-home'; return said; }
+    if (step === 'trial-home' || step === 'trial-gone') { await sayWhere(user.id, id, step === 'trial-home' ? 'home' : 'gone'); return 'off-list'; }
+    if (step === 'trial-waiting') return sayWhere(user.id, id, 'waiting');
     if (step === 'withdraw') {
       const trial = await pairOf(id);
-      if (trial && (trial.status === 'sealed' || (trial.status === 'drawn' && !(trial.first_pet === id ? trial.first_said : trial.second_said)))) throw new Problem('This pet is in the trial. If it has found a home, say so above, so that it is counted.');
+      if (trial && (trial.status === 'sealed' || (trial.status === 'drawn' && !(trial.first_pet === id ? trial.first_said : trial.second_said)))) throw new Problem('This pet is in the trial. Say above where it is, so that it is counted.');
       const [row] = await db()`update waivnest.pets p set status = 'withdrawn' where id = ${id} and owner_id = ${user.id} and status = 'listed'
         and not exists (select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'open') and not exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status = 'open') returning id`;
       if (!row) throw new Problem('A pet whose fee is covered, or with a chosen home, cannot be removed yet.');
@@ -274,7 +275,7 @@ export async function deskAction(_: FormState, data: FormData): Promise<FormStat
     }
     if (step === 'restore') { // the undo of a removal, back to exactly what it was
       const trial = await pairOf(id);
-      if (trial && ((trial.first_pet === id ? trial.first_said : trial.second_said) === 'home')) throw new Problem('You told us that this pet has gone home, and the trial has counted it. If it needs a home again, list it as a new pet.');
+      if (trial && ['home', 'gone'].includes(trial.first_pet === id ? trial.first_said : trial.second_said)) throw new Problem('You told the trial that this pet is off the list, and that cannot be changed. If it needs a home, list it as a new pet.');
       const [row] = await db()`update waivnest.pets set status = 'listed' where id = ${id} and owner_id = ${user.id} and status = 'withdrawn' returning id`;
       if (!row) throw new Problem('This listing is not removed any more.');
       return 'restored';
@@ -283,7 +284,7 @@ export async function deskAction(_: FormState, data: FormData): Promise<FormStat
     throw new Problem('That step is not available.');
   });
   if (done.ok && done.value.startsWith('removed=')) redirect(`/desk?${done.value}`);
-  if (done.ok && (done.value === 'restored' || done.value === 'trial-home')) redirect('/desk');
+  if (done.ok && (done.value === 'restored' || done.value === 'off-list')) redirect('/desk');
   revalidatePath('/', 'layout');
   return done.ok ? { done: done.value } : { problem: done.problem };
 }

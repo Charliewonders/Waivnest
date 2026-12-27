@@ -59,7 +59,7 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
               ) : pet.promise_until ? (
                 <p className="lead">A donor has promised to pay {pet.rescuer} {rm(pet.promise_sen!)} if {pet.name} is adopted by {day(pet.promise_until)}. An adopter pays {pet.fee_sen > pet.promise_sen! ? `the other ${rm(pet.fee_sen - pet.promise_sen!)}` : 'nothing'}.</p>
               ) : pair ? (
-                <p className="lead">The adoption fee is {rm(pet.fee_sen)}. {pair.status === 'open' ? `${pet.name} is in our trial with ${pair.first_pet === pet.id ? pair.second : pair.first}. A donor can promise one fee for the two, and a draw picks which pet it is for.` : `${pet.name} is in our trial, so nobody can promise the fee ${pair.closes_at ? `before ${day(pair.closes_at)}` : 'while the draw is running'}.`} <Link href="/trial">About the trial</Link></p>
+                <p className="lead">The adoption fee is {rm(pet.fee_sen)}. {pair.status === 'open' ? `${pet.name} is in our trial with ${pair.first_pet === pet.id ? pair.second : pair.first}. A donor can promise one fee for the two, and a draw picks which pet it is for.` : ''} {pair.status === 'open' && <Link href="/trial">About the trial</Link>}</p>
               ) : pet.fee_sen > 0 && pet.direct ? (
                 <p className="lead">The adoption fee is {rm(pet.fee_sen)}. {pet.fee_sen > RULES.maxCoverSen ? `Promise ${rm(RULES.maxCoverSen)} of it` : 'Promise it'} now, and pay {pet.rescuer} directly once {pet.name} has gone home.</p>
               ) : pet.fee_sen > 0 && !pet.fund ? (

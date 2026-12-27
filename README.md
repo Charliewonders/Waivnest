@@ -14,7 +14,7 @@ Some promises are never called on, so a fund can safely cover more pets than it 
 
 We do not claim that covering a fee gets a pet adopted sooner. We looked for that in the listings and [did not find it](#what-the-data-shows). Waivnest pays a rescuer back for care already given, and spends a donor's money only when a pet goes home.
 
-To find out, the site has a [public trial](https://waivnest.vercel.app/trial). One donor promises one fee for two similar pets, and a public random number that nobody controls picks which pet gets it. Anyone can repeat every draw in their own browser. It has no real pair yet.
+To test it, the site has a [public trial](https://waivnest.vercel.app/trial). One donor promises one fee for two similar pets, and a public random number that nobody controls picks which pet gets it. Anyone can repeat every draw in their own browser. It has no real pair yet.
 
 Made for the [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/petfinder-ai-fur-good) competition. It is not run by PetFinder.my.
 
@@ -62,7 +62,7 @@ Trained on 14,993 PetFinder.my listings on 27 Dec 2026, and tested on rescuers t
 | Spent for each pet that went home | RM 111 when fees are paid after the adoption, RM 243 when every fee is paid in advance |
 | **Do pets without a fee go home sooner?** | **Not shown.** The gap is 2 points, and the true value could be anywhere from 2 points worse to 6 points better |
 
-The last line matters most. It means nobody should give because they think it speeds up an adoption. Only a trial that covers some pets and not others, picked at random, could show that. The site has [one](https://waivnest.vercel.app/trial), with its plan fixed in advance: 200 pairs, one answer. The charts and the notebook are in [notebook](notebook/README.md).
+The last line matters most. It means nobody should give because they think it speeds up an adoption. Only a trial that covers some pets and not others, picked at random, could show that. The site has [one](https://waivnest.vercel.app/trial), with its plan fixed in advance: 200 pairs, one answer. That is enough to find a large effect, about 14 points, or to rule one out. An effect as small as the listings allow would need more than 1,000 pairs. The charts and the notebook are in [notebook](notebook/README.md).
 
 ## Run it on your computer
 

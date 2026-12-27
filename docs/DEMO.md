@@ -13,7 +13,7 @@ Record the real site at 1920 by 1080. Captions on. Reset the example pets first,
 | 1:12 | Luna's page: Promise Luna's fee, then the page that asks for payment after she is home | Some shelters take payments themselves. Then the donor pays nothing until the pet is home, and pays the shelter directly. With a real pet we first check both sides, and wait 14 days. |
 | 1:26 | Home page slider and the 100 bars | Some promises are never used, so the fund can cover more pets than it has cash for. The model works out how many, so the money is enough 99 times in 100. |
 | 1:46 | Notebook: the ten-group chart, then the fund test | We trained it on fifteen thousand real listings and tested it on rescuers it had never seen. Its chances match what really happened, within one point on average. We also asked if pets without a fee go home sooner. The listings do not show that, so we do not say it. |
-| 2:04 | Trial page: press Draw between them, wait for the tag to stop | So the site can test it in public. One donor, two similar pets, and a public random number picks which one gets the fee. These two are examples. It needs a real shelter to begin. |
+| 2:04 | Trial page: press Draw between them, wait for the tag to stop | So the site tests it in public. One donor, two similar pets, and a public random number picks which one gets the fee. These two are examples. It needs a real shelter to begin. |
 | 2:22 | Phone view: list a pet with a photo, then its chance | Listing a pet takes a few minutes on a phone, and shows what goes with a better chance. |
 | 2:36 | Ledger, press Check every line | Every gift and payout is public, and your own browser checks it. |
 | 2:48 | Home page | Waivnest. Adoption fees, paid when a pet goes home. |

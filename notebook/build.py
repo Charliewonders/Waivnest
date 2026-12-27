@@ -448,7 +448,7 @@ def trial(pairs, extra, tries=2000, seed=3):
 table = pd.DataFrame({f"{n} pairs": [f"{trial(n, e/100):.0%}" for e in (0, 5, 10, 14, 20)] for n in (50, 100, 200, 400)}, index=[f"{e} points more adoptions" for e in (0, 5, 10, 14, 20)])
 print("How often the trial would show the effect:"); display(table)
 ''')
-md("The website reads its answer once, after 200 pairs. The row with 14 points shows what that size can find. A smaller effect can stay hidden, and the website says so.")
+md("The website reads its answer once, after 200 pairs. The row with 14 points shows what that size can find. Section 5 allows an effect of about 6 points at most, and 200 pairs would usually miss one that small. The website says so: this trial can find a large effect or rule one out.")
 md("""
 ## What this does not show
 

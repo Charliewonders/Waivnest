@@ -52,13 +52,11 @@ The trained model is a small file of numbers. The website runs it directly, and 
 
 **For the fund holder:** a desk to check rescuers, listings and adoptions, settle payment disputes, and record payouts.
 
-The site works on a phone, in light and dark, from the keyboard and with a screen reader.
-
 ## A public trial
 
-Does a promised fee bring an adoption sooner? The site can find out in public. A rescuer enters two similar pets. A donor promises one fee for the two. The ledger names a public random number that is not out yet, from the free service drand. Seconds later the number comes out and picks the pet.
+Does a promised fee bring an adoption sooner? The site can test it in public. A rescuer enters two similar pets. A donor promises one fee for the two. The ledger names a public random number that is not out yet, from the free service drand. Seconds later the number comes out and picks the pet.
 
-After 30 days we compare the two. The plan is fixed: the first 200 pairs count, whatever happens to them, and the answer is read once. That is enough to show a gap of about 14 points, four times out of five. Any visitor can repeat every draw in the browser. No real pair has entered yet, and example pets never count.
+After 30 days we compare the two. The plan is fixed: the first 200 pairs count, whatever happens to them, and the answer is read once. That can find a large effect, about 14 points, or rule one out. An effect as small as the listings allow, 6 points at most, would need over 1,000 pairs. Any visitor can repeat every draw in the browser. No real pair has entered yet, and example pets never count.
 
 ## Real money
 
@@ -83,7 +81,7 @@ Waivnest takes no share.
 
 ## How PetFinder.my could use it
 
-PetFinder.my already has the listings, the rescuers and a record of adoptions. It could start with one state, and invite its rescuers to enter pairs in the trial.
+PetFinder.my already has the listings, the rescuers and a record of adoptions. It could invite its rescuers to enter pairs, and reach the numbers a small site cannot.
 
 ## Limits
 

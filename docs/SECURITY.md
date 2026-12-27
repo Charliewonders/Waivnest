@@ -24,7 +24,7 @@
 | Forms sent from other sites | Next.js origin check and same-site cookies. |
 | A stolen database password | None is stored with the website. Vercel signs a short-lived token that names the running project, and the database gives the password only to that project's live version. The website's database role cannot change tables or edit the ledger. |
 | A trial draw that is steered | The ledger names the deciding random number at least 12 seconds before it comes out. The number is made by drand, a public service run by independent organisations, and the server refuses one that does not match its signature's fingerprint. After that the database refuses to change or delete the pair. The trial page repeats every draw in the visitor's browser with numbers fetched from drand itself. |
-| A trial result that is bent | A pair cannot leave once its draw is fixed, and it counts whatever happens to it. Neither listing can change for 30 days. Example pets cannot enter. The number of pairs and the test were fixed before the first draw. |
+| A trial result that is bent | A pair cannot leave once its draw is fixed, and it counts whatever happens to it. Neither listing can change for 30 days. A person at the desk checks every adoption in the trial, of the picked pet and the other one alike. A rescuer gives one answer about each pet, which goes into the ledger and cannot be changed. Example pets cannot enter. The number of pairs and the test were fixed before the first draw. |
 | Public database access | Tables sit in their own schema with row level security on and no public rights. |
 
 `app/tests/safety.test.ts` has a test for each of these. `npm run test:e2e` tries many of them from outside, in `app/e2e/security.mjs`.
@@ -36,7 +36,7 @@
 - **A person decides a payment dispute.** A donor who pays again after a "not received" may have paid twice. The site warns against it and keeps every receipt number, but cannot return money. The software collects the receipt number and both answers. It cannot see a bank account, so the decision is as good as the check.
 - **An answered link shows that a contact works, not who the person is.** It also cannot make a donor pay.
 - **If the rescuer sends the link, the rescuer has seen it.** That is so for every phone number, and for emails while no mailbox is set up. A dishonest rescuer could press it for the donor and hold up their own pet. They gain nothing by it, because the money still needs the donor.
-- **A rescuer can report a home for a trial pet that was not adopted here.** It moves no money, but it could bend the result. We ask about both pets in the same way and show how many we did not hear about. The answers are in the download.
+- **A rescuer can report a home for a trial pet that was not adopted here.** It moves no money, but it could bend the result. We ask about both pets in one message, and show for each group how many homes rest on the rescuer's word and how many pets we did not hear about. The answers are in the ledger and the download.
 - **The time on a ledger line is ours.** A donor sees the number's name before it comes out, so they can tell if we changed it. Somebody who looks later has to trust the time, or an older copy of the ledger. The server checks the number's fingerprint and not the full signature of drand. The browser check covers that by asking drand itself.
 - **No outside company has tested the site yet.** The checks above are our own.
 

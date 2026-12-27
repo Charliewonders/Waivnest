@@ -6,19 +6,20 @@ import { MoneyPath } from '@/components/MoneyPath';
 import { Out } from '@/components/Out';
 import { day } from '@/lib/dates';
 import { beaconUrl } from '@/lib/draw';
+import { model } from '@/lib/model';
 import { rm } from '@/lib/money';
 import { percent } from '@/lib/percent';
 import { RULES } from '@/lib/rules';
 import { freshen } from '@/lib/service';
-import { trialState, type Pair } from '@/lib/trial';
-import { smallestGap, verdict } from '@/lib/trial-sum';
+import { runDraws, trialState, type Pair } from '@/lib/trial';
+import { pairsFor, points, smallestGap, verdict } from '@/lib/trial-sum';
 
 export const metadata: Metadata = { title: 'The trial', description: 'Does a promised fee help a pet go home sooner? A public trial with a draw that anybody can check.', alternates: { canonical: '/trial' } };
 
-const points = (x: number) => `${x < 0 ? '-' : '+'}${Math.abs(x * 100).toFixed(1)} points`;
 const home = (p: Pair, which: 1 | 2) => (p.status !== 'done' ? 'Waiting' : (which === 1 ? p.first_home : p.second_home) ? 'Home' : 'Not home');
 
 export default async function Trial() {
+  await runDraws().catch(console.error);
   await freshen().catch(console.error);
   const t = await trialState();
   const n = RULES.trialPairs, wait = RULES.payoutHoldDays;
@@ -38,7 +39,9 @@ export default async function Trial() {
             <div className="row"><dt>Home in time, with a promised fee</dt><dd className="end">{share(t.covered)}</dd></div>
             <div className="row"><dt>Home in time, without one</dt><dd className="end">{share(t.other)}</dd></div>
             {t.decided && <div className="row"><dt>Gap, and the range the true gap is likely in</dt><dd className="end">{points(t.gap)}<br />{points(t.low)} to {points(t.high)}</dd></div>}
-            {t.silent > 0 && <div className="row"><dt>Pets the rescuer did not tell us about, counted as not home</dt><dd className="end">{t.silent}</dd></div>}
+            {t.word.covered + t.word.other > 0 && <div className="row"><dt>Homes known only from the rescuer’s word</dt><dd className="end">{t.word.covered} with a fee, {t.word.other} without</dd></div>}
+            {t.silent.covered + t.silent.other > 0 && <div className="row"><dt>Not heard about, counted as not home</dt><dd className="end">{t.silent.covered} with a fee, {t.silent.other} without</dd></div>}
+            {t.decided && t.known.pairs < t.pairs && <div className="row"><dt>Gap in the {t.known.pairs} pairs where we heard about both</dt><dd className="end">{points(t.known.gap)}<br />{points(t.known.low)} to {points(t.known.high)}</dd></div>}
           </dl>
           <p className="message">{t.drawn.length || t.waiting.length ? verdict(t) : 'No rescuer has entered a pair yet. The pets on Waivnest today are examples, and examples never count here.'}</p>
         </section>
@@ -70,10 +73,10 @@ export default async function Trial() {
       <section className="section field" aria-labelledby="plan"><div className="wrap two start">
         <div className="stack"><h2 id="plan">The plan, fixed before the first draw</h2><p>Written down first, so that nobody can choose the rules after seeing the result.</p></div>
         <dl className="rows">
-          <div className="row one"><dt className="strong">What counts as home</dt><dd>Adopted within {RULES.coverDays} days of the draw, and still there {wait} days after that. The same test for both pets.</dd></div>
+          <div className="row one"><dt className="strong">What counts as home</dt><dd>Adopted here within {RULES.coverDays} days of the draw, checked by a person, and still there {wait} days after that. Or the rescuer tells us that it found a home another way. The same for both pets. A pet we hear nothing about counts as not home.</dd></div>
           <div className="row one"><dt className="strong">Which pairs count</dt><dd>The first {n} that are drawn, whatever happens to them. If a donor or a rescuer changes their mind, the pair still counts.</dd></div>
           <div className="row one"><dt className="strong">When we answer</dt><dd>Once, when all {n} have finished. Anything before that can be luck.</dd></div>
-          <div className="row one"><dt className="strong">What {n} pairs can show</dt><dd>A true gap of about {Math.round(smallestGap(n) * 100)} points or more shows up four times out of five. A smaller one can stay hidden.</dd></div>
+          <div className="row one"><dt className="strong">What {n} pairs can show</dt><dd>Only a large effect. A true gap of about {Math.round(smallestGap(n) * 100)} points shows up four times out of five. Past listings suggest {(model.metrics.fee_high! * 100).toFixed(0)} points at most, and a gap that small would need about {(Math.round(pairsFor(model.metrics.fee_high!) / 100) * 100).toLocaleString('en-MY')} pairs. So this trial can find a large effect or rule one out. It cannot settle a small one.</dd></div>
           <div className="row one"><dt className="strong">The pet that is not picked</dt><dd>It stays on the list and can be adopted as before. Nobody can promise its fee for {RULES.coverDays} days. After that, anybody can.</dd></div>
         </dl>
       </div></section>
@@ -99,7 +102,7 @@ export default async function Trial() {
         <h2 id="limits">What this cannot show</h2>
         <div className="prose">
           <p>The rescuers and adopters know which pet was picked. An adopter may take the picked pet instead of its partner, which would make the gap look larger than the number of extra adoptions.</p>
-          <p>A rescuer is paid only for the picked pet, and only if its adoption is confirmed here. News of the other pet may reach us less often, so we ask about both and show how many we did not hear about.</p>
+          <p>A rescuer is paid only for the picked pet, and only if its adoption is confirmed here. News of the other pet may reach us less often, which would make the fee look more helpful than it is. So we ask about both in one message, show how many we did not hear about in each group, and give the result without them too.</p>
           <p>A few rescuers are not all rescuers. The answer holds for the kind of pets that were entered.</p>
           <p>The time on a ledger line is ours. A donor sees which number will decide before it comes out, and can check that we kept to it.</p>
         </div>

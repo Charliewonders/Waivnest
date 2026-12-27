@@ -20,7 +20,7 @@ import { facts, ownPet } from '@/lib/pets';
 import { messageLink } from '@/lib/promises';
 import { RULES } from '@/lib/rules';
 import { freshen } from '@/lib/service';
-import { pairOf } from '@/lib/trial';
+import { pairOf, runDraws } from '@/lib/trial';
 
 export const metadata: Metadata = { title: 'Manage a pet', robots: { index: false } };
 
@@ -66,6 +66,7 @@ function PromisedFee({ promise: p, pet }: { promise: Promised; pet: string }) {
 export default async function Manage({ params, searchParams }: PageProps<'/desk/[id]'>) {
   const user = await requireUser();
   const { id } = await params;
+  await runDraws().catch(console.error);
   await freshen().catch(console.error);
   const pet = z.uuid().safeParse(id).success ? await ownPet(user.id, id) : null;
   if (!pet || pet.status === 'withdrawn') notFound();

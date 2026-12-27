@@ -19,7 +19,7 @@ export type NamedLine = LedgerLine & { name: string | null; slug: string | null 
 /** Pet names are joined in only for pets that have been checked. The ledger itself holds a code. */
 export async function ledgerLines(limit: number, before?: number): Promise<NamedLine[]> {
   const rows = await db()<(Omit<NamedLine, 'at'> & { at: Date })[]>`
-    select l.*, p.name, p.slug from waivnest.ledger l left join waivnest.pets p on p.code = l.pet and p.review = 'approved'
+    select l.*, p.name, case when p.status <> 'withdrawn' then p.slug end as slug from waivnest.ledger l left join waivnest.pets p on p.code = l.pet and p.review = 'approved'
     ${before ? db()`where l.seq < ${before}` : db()``} order by l.seq desc limit ${limit}`;
   return rows.map((r) => ({ ...r, seq: Number(r.seq), balance_sen: Number(r.balance_sen), at: r.at.toISOString() }));
 }

@@ -29,6 +29,8 @@ export const RULES = {
   trialGap: 0.1,
   /** The random number that decides comes out at least this many seconds after the pair is written in the ledger. */
   drawWait: 12,
+  /** A rescuer who has not said where a trial pet is gets a reminder this many days after the comparison date. */
+  trialRemindDays: 9,
   /** Chance that the cash held is enough for every fee that falls due. */
   confidence: 0.99,
   /** Never promise more than this many times the cash held, whatever the maths says. */

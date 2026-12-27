@@ -81,7 +81,7 @@ ok(await donor.getByRole('heading', { name: /^The draw picked/ }).waitFor({ time
 ok((await donor.locator('main').innerText()).includes(`number ${before}`), 'by the number that was named before');
 const won = (await donor.locator('h1').innerText()).includes('Bina') ? a : c, lost = won === a ? c : a;
 await shot(donor, 'trial-picked');
-await donor.goto(`${base}/pets/${lost.slug}`); ok(await see(donor, 'nobody can promise the fee before'), 'the other pet stays listed and takes no promise for now');
+await donor.goto(`${base}/pets/${lost.slug}`); ok(await see(donor, `Ask to adopt ${lost === a ? 'Bina' : 'Tika'}`) && !(await donor.getByRole('link', { name: /^Promise/ }).count()), 'the other pet stays listed and takes no promise for now');
 await donor.goto(`${base}/pets/${won.slug}`); ok(await see(donor, 'A donor has promised to pay Quiet Paws'), 'the picked pet shows its promise');
 
 // Anybody can repeat the draw.
