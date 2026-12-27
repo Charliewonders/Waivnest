@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icon } from '@/components/Icon';
+import { Out } from '@/components/Out';
 import { MoneyPath } from '@/components/MoneyPath';
 import { day } from '@/lib/dates';
 import { env } from '@/lib/env';
 import { model, patterns } from '@/lib/model';
+import { rm } from '@/lib/money';
 import { directState } from '@/lib/promises';
 import { percent } from '@/lib/percent';
 import { RULES } from '@/lib/rules';
@@ -24,14 +26,25 @@ export default async function How() {
         <table className="ledger-table compare">
           <thead><tr><th scope="col"><span className="sr">Question</span></th><th scope="col">Gift to the fund</th><th scope="col">Promise for one pet</th></tr></thead>
           <tbody>
-            <tr><th scope="row">You pay</th><td>Today</td><td>Within {RULES.promiseDueDays} days after the pet goes home</td></tr>
+            <tr><th scope="row">You pay</th><td>Today</td><td>{RULES.payoutHoldDays} to {RULES.payoutHoldDays + RULES.promiseDueDays} days after the pet goes home</td></tr>
             <tr><th scope="row">Paid to</th><td>{env.live ? env.fundHolder : 'The organisation that holds the fund'}</td><td>The rescuer, on the rescuer’s own page</td></tr>
+            <tr><th scope="row">Most for one pet</th><td>{rm(RULES.maxCoverSen)}</td><td>{rm(RULES.maxCoverSen)}</td></tr>
             <tr><th scope="row">If nobody adopts the pet</th><td>Your money covers another pet</td><td>You owe nothing</td></tr>
-            <tr><th scope="row">What can go wrong</th><td>The fund has to be held by somebody you trust</td><td>The donor may not pay, or the rescuer may report an adoption that did not happen</td></tr>
+            <tr><th scope="row">What can go wrong</th><td>The fund has to be held by somebody you trust</td><td>The donor may not pay, or a rescuer and a friend may lie about an adoption</td></tr>
             <tr><th scope="row">Real money today</th><td>{env.live ? 'Yes' : 'No, test money until an organisation holds the fund'}</td><td>{joined ? 'Yes, for every pet that is not an example' : 'Ready, but no rescuer has joined yet'}</td></tr>
           </tbody>
         </table>
         <p className="muted">Pets of rescuers with a checked payment page take promises. All others are covered by the fund. Waivnest never holds a promised fee and takes no share of either.</p>
+      </div></section>
+      <section className="section" id="checks" style={{ paddingTop: 0 }}><div className="wrap two start">
+        <h2>What we check before real money moves</h2>
+        <dl className="rows">
+          <div className="row one"><dt className="strong">Who the rescuer is</dt><dd>A person looks at a public record and calls or writes to the rescuer, then writes down what they found.</dd></div>
+          <div className="row one"><dt className="strong">Who the donor is</dt><dd>A promise counts only after the donor has answered from the phone or email they gave.</dd></div>
+          <div className="row one"><dt className="strong">Whether the adoption happened</dt><dd>Both sides confirm it. We hold a rescuer’s first paid adoption, and every one with a warning sign, until a person has looked at it.</dd></div>
+          <div className="row one"><dt className="strong">Whether the pet stayed</dt><dd>The fee waits {RULES.payoutHoldDays} days. If the pet comes back, nobody pays.</dd></div>
+          <div className="row one"><dt className="strong">Whether the money arrived</dt><dd>If the donor and the rescuer disagree, a person compares the receipt with the account. A rescuer who is wrong {RULES.maxWrong} times can take no more promises.</dd></div>
+        </dl>
       </div></section>
       <section className="section field" id="fund"><div className="wrap two start">
         <h2>How much the fund can promise</h2>
@@ -57,7 +70,7 @@ export default async function How() {
             <div className="row"><dt>The same, if covering a fee helped twice as much as we expect</dt><dd className="end">{Math.round(m.fund_months_short_doubled! * m.fund_months!)}</dd></div>
           </dl>
           <p className="small muted">A coin toss would be right 50% of the time. Model {model.version}, {day(model.trainedAt)}.</p>
-          <a className="link" href="https://github.com/Charliewonders/Waivnest/tree/main/notebook">Open the notebook <Icon name="arrow" size={20} /></a>
+          <Out className="link" href="https://github.com/Charliewonders/Waivnest/tree/main/notebook">Open the notebook <Icon name="arrow" size={20} /></Out>
         </div>
         <figure className="panel">
           <svg className="curve" viewBox="0 0 460 340" role="img" aria-label="Chance given against the share that was adopted, in ten groups. The points sit close to the line of a perfect match.">

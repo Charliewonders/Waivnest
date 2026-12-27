@@ -22,6 +22,15 @@ export const env = {
   fundHolder: read('FUND_HOLDER_NAME'),
   fundHolderNote: read('FUND_HOLDER_REGISTRATION'),
   cronSecret: read('CRON_SECRET'),
+  /** Email is off until both are set. Any mailbox that takes SMTP works. */
+  mailUser: read('MAIL_USER'),
+  mailPassword: read('MAIL_PASSWORD').replace(/\s+/g, ''),
+  mailHost: read('MAIL_HOST') || 'smtp.gmail.com',
+  mailPort: Number(read('MAIL_PORT') || 465),
+  mailFrom: read('MAIL_FROM') || read('MAIL_USER'),
+  /** Vercel writes the visitor's address itself. Elsewhere, say how many proxies of your own stand in front. */
+  onVercel: read('VERCEL') === '1',
+  proxies: Math.max(0, Math.floor(Number(read('TRUSTED_PROXIES')) || 0)),
 };
 
 export function configProblem(): string | null {

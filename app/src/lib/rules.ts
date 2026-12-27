@@ -16,6 +16,13 @@ export const RULES = {
   /** A donor who promised a fee has this long to pay the rescuer after the pet goes home. */
   promiseDueDays: 7,
   maxOpenPromises: 3,
+  /** A promise counts only after the donor has answered a message sent to the contact they gave, within this long. */
+  answerDays: 3,
+  maxNewPerPet: 5,
+  /** A rescuer has this long to say whether the money arrived. After that a person at the fund desk looks at it. */
+  moneyDays: 7,
+  /** A rescuer who is wrong this many times about money not arriving loses the payment page. */
+  maxWrong: 2,
   maxPhotos: 5,
   /** Chance that the cash held is enough for every fee that falls due. */
   confidence: 0.99,

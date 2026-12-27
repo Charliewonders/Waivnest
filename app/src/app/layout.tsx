@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Out } from '@/components/Out';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -57,7 +58,7 @@ function Footer() {
         </div>
         <p className="end">
           <span>Last updated {day(UPDATED)}</span>
-          <span>Made for the PetFinder.my AI Fur Good competition. Not run by PetFinder.my. <a href="https://github.com/Charliewonders/Waivnest">Source code</a></span>
+          <span>Made for the PetFinder.my AI Fur Good competition. Not run by PetFinder.my. <Out href="https://github.com/Charliewonders/Waivnest">Source code</Out></span>
         </p>
       </div>
     </footer>

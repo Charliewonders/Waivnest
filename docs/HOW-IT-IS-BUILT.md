@@ -19,6 +19,7 @@ flowchart LR
 | Pages | `app/src/app` |
 | Money, covers, adoptions, payouts | `app/src/lib/service.ts` |
 | Fees paid straight to the rescuer | `app/src/lib/promises.ts` |
+| Limits, email, accounts | `limits.ts`, `mail.ts` and `auth.ts` in `app/src/lib` |
 | How much the fund may promise | `app/src/lib/fund.ts` |
 | Predictions | `app/src/lib/model.ts` with `model.json` from the notebook |
 | Payments | `app/src/lib/payments.ts` |
@@ -30,12 +31,12 @@ flowchart LR
 1. **Gift.** A gift counts only after Stripe's signed message, or in the test checkout after the button. The amount and currency must match what was asked for. The same message twice changes nothing.
 2. **Cover.** The fund opens covers for the pets that donors chose, then for those most likely to still be waiting after 100 days. Money given for a pet by name backs that pet alone and is kept for it for 30 days while others give the rest. A pet whose whole fee is given by name always gets its cover. A cover lasts 30 days and is worth the fee, up to RM 350. One rescuer can have three from shared money at a time.
 3. **Adoption.** The rescuer chooses a home. Then the rescuer and the adopter both confirm.
-4. **Payout.** The fee is paid from the gifts, those for that pet first, then the oldest. With real money there is a 14-day wait first. The donor's receipt shows which adoption the gift paid for.
+4. **Payout.** The fee is paid from the gifts, those for that pet first, then the oldest. With real money there is a 14-day wait first, the desk has to know who the rescuer is, and an adoption that was held has to be accepted. The donor's receipt shows which adoption the gift paid for.
 5. **No adoption.** The cover ends and the money covers another pet. If a home has been chosen but not confirmed, the cover gets 14 more days, once.
 
 ## The life of a promise
 
-A pet whose rescuer has a checked payment page is left out of the fund. Its fee goes through these states: **open** (promised, nothing owed), **due** (both sides confirmed the adoption), **sent** (the donor says it is paid), **kept** (the rescuer says it arrived). It can also be **missed** (not paid in 7 days, still payable) or **ended** (no adoption, taken back, or the pet came back). Each change is a line in the ledger, marked live for real pets, and none of them changes what the fund holds.
+A pet whose rescuer has a checked payment page is left out of the fund. Its fee goes through these states: **new** (waiting for the donor to open the link sent to their contact), **open** (promised, nothing owed), **home** (both sides confirmed the adoption, 14 days of waiting), **due** (7 days to pay), **sent** (the donor gave the number of a receipt), **kept** (the rescuer says it arrived). It can also be **asked** (the two sides disagree or the rescuer is silent, and the desk decides), **missed** (not paid in 7 days, still payable) or **ended** (no adoption, a false one, taken back, or the pet came back). Example pets skip the message and the wait. The ledger has a line when a promise starts, is kept, is missed or ends, marked live for real pets. None of them changes what the fund holds.
 
 Every change to money runs inside one database transaction with one lock, so two people can never spend the same ringgit.
 
@@ -49,6 +50,16 @@ With real payments on, the fund promises no more than it holds until the model h
 
 Each line holds a SHA-256 hash of itself and the line before it. The database refuses to change or delete a line. The [ledger page](https://waivnest.vercel.app/ledger) recalculates every line in the visitor's own browser. This shows that lines were not altered one by one. It does not stop somebody with full control of the database from replacing the whole ledger, so save the last hash if you want to check later.
 
+## Email
+
+Without a mailbox the site sends no email, and everything else works. To turn it on, set `MAIL_USER` and `MAIL_PASSWORD`. Any mailbox that takes SMTP will do. For a free Gmail address made for the site:
+
+1. In the Google account, turn on 2-Step Verification.
+2. Open https://myaccount.google.com/apppasswords and make an app password.
+3. On Vercel, under **Settings > Environment Variables**, add `MAIL_USER` (the address) and `MAIL_PASSWORD` (the app password), then deploy again.
+
+The site then writes to rescuers about requests, promises and payments, to donors about their own promise, and to anyone who asks for a new password. It writes to a rescuer or the desk only after they have confirmed their address. It stops at 400 emails a day, below Gmail's limit of 500, and at 10 a day to one person. Emails wait in the database, go out after the page has answered, and are deleted once sent.
+
 ## Where it runs
 
 The site runs on Vercel and the database on Supabase, both on free plans in Singapore, close to Malaysia. A push to `main` puts a new version live.
@@ -59,4 +70,4 @@ To host your own copy:
 2. In `app/db/functions/keys.ts`, set your Vercel team and project, and deploy it as an Edge Function named `keys` with its own sign-in check, so without Supabase's token check.
 3. On Vercel, set the root folder to `app` and add `DATABASE_URL` (the transaction pooler address with the role `waivnest_app` and no password), `KEYS_URL` (the address of the function) and `SITE_URL`.
 
-On any other host, leave `KEYS_URL` out and set `DATABASE_URL` with its password, `APP_SECRET` and `CRON_SECRET`.
+On any other host, leave `KEYS_URL` out and set `DATABASE_URL` with its password, `APP_SECRET` and `CRON_SECRET`. Set `TRUSTED_PROXIES` to the number of your own proxies in front of the site, or all visitors share one limit.

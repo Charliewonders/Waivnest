@@ -1,0 +1,372 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:net';
+import type { AddressInfo } from 'node:net';
+import { join as path } from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** One test or more for every point that used to stand under "What is left" on the security page. */
+const jar = new Map<string, string>();
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: (k: string) => (jar.has(k) ? { value: jar.get(k) } : undefined), set: (k: string, v: string) => jar.set(k, v), delete: ({ name }: { name: string }) => jar.delete(name) }),
+  headers: async () => new Headers(),
+}));
+vi.mock('next/navigation', () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); } }));
+
+const { db } = await import('@/lib/db');
+const { env } = await import('@/lib/env');
+const { addressFrom } = await import('@/lib/limits');
+const { queueMail, sendMail } = await import('@/lib/mail');
+const auth = await import('@/lib/auth');
+const p = await import('@/lib/promises');
+const s = await import('@/lib/service');
+
+const sql = db();
+const PAGE = { url: 'https://shelter.example.org/donate', name: 'Shelter A' };
+const DAY = 86_400_000;
+let rescuer = '', desk = '';
+const proof = () => ({ by: desk, proof: 'registry', lookedAt: 'Register of Societies entry', reached: 'Phone number in the register' });
+
+const addPet = async (over: Record<string, unknown> = {}): Promise<string> => {
+  const code = p.letters(6);
+  const [r] = await sql<{ id: string }[]>`insert into waivnest.pets ${sql({ code, slug: code.toLowerCase(), owner_id: rescuer, name: 'Teh', species: 'cat', age_months: 48, sex: 'male', size: 'medium', coat: 'short', health: 'healthy', fee_sen: 30000, p30: 0.4, p30_covered: 0.5, p100: 0.4, model_version: 'x', review: 'approved', ...over })} returning id`;
+  return r!.id;
+};
+const row = async (link: string) => (await sql`select * from waivnest.promises where token = ${link}`)[0]!;
+const kinds = async () => (await sql`select kind from waivnest.ledger order by seq`).map((l) => l.kind as string);
+const ask = (petId: string, contact = '+60123456789') => p.makePromise({ petId, name: 'A Donor', contact });
+const promise = async (petId: string, contact?: string) => { const link = await ask(petId, contact); await p.answerCheck((await row(link)).check_token); return link; };
+const adopt = async (petId: string, contact = '+60198765432', adopterAt = 'home', rescuerAt = 'shelter') => {
+  const link = await s.apply({ petId, name: 'An adopter', contact, home: 'house', message: '', from: adopterAt });
+  const [a] = await sql<{ id: string }[]>`select id from waivnest.applications where token = ${link}`;
+  await s.chooseHome(rescuer, a!.id);
+  await s.confirmAsAdopter(link, adopterAt);
+  await s.confirmAsRescuer(rescuer, a!.id, rescuerAt);
+  return { link, id: a!.id };
+};
+const held = async (id: string) => (await sql<{ held: boolean; warnings: string[] }[]>`select held, warnings from waivnest.applications where id = ${id}`)[0]!;
+const waitOver = async () => { await sql`update waivnest.promises set pay_from = now() where status = 'home'`; await s.upkeep(); };
+/** Gets the "first adoption" check out of the way, the way the desk would. */
+const known = async () => { const pet = await addPet(); await promise(pet, 'first@example.com'); const a = await adopt(pet, 'firsthome@example.com', 'a', 'b'); await s.judge(a.id, true, desk); };
+
+/** A mailbox that only listens. It speaks just enough SMTP for one message at a time. */
+let box: Server;
+const inbox: string[] = [];
+beforeAll(async () => {
+  box = createServer((c) => {
+    let data = false, text = '';
+    c.write('220 box\r\n');
+    c.on('data', (d) => {
+      for (const l of d.toString().split('\r\n')) {
+        if (data) { if (l === '.') { inbox.push(text.replace(/=\r?\n/g, '').replace(/=3D/g, '=')); data = false; text = ''; c.write('250 ok\r\n'); } else text += `${l}\n`; continue; }
+        if (/^EHLO/.test(l)) c.write('250-box\r\n250 AUTH PLAIN\r\n');
+        else if (/^AUTH/.test(l)) c.write('235 ok\r\n');
+        else if (/^DATA/.test(l)) { data = true; c.write('354 go\r\n'); }
+        else if (/^QUIT/.test(l)) c.end('221 bye\r\n');
+        else if (l) c.write('250 ok\r\n');
+      }
+    });
+    c.on('error', () => {});
+  });
+  await new Promise<void>((ok) => box.listen(0, '127.0.0.1', ok));
+});
+const mail = (on: boolean) => { env.mailUser = on ? 'waivnest@example.com' : ''; env.mailPassword = on ? 'local-only' : ''; env.mailFrom = 'waivnest@example.com'; env.mailHost = '127.0.0.1'; env.mailPort = (box.address() as AddressInfo).port; };
+const linkIn = (text: string, kind: string) => text.match(new RegExp(`/${kind}/([\\w-]+)`))![1]!;
+
+beforeEach(async () => {
+  await sql.unsafe(`set search_path to waivnest; alter table ledger disable trigger all;
+    truncate mails, mail_links, identity_checks, promises, gift_uses, payouts, covers, applications, gifts, ledger, sessions, webhook_events, settings, pets, photos, users, rate_limits cascade; alter table ledger enable trigger all; reset search_path`);
+  const rows = await sql<{ id: string }[]>`insert into waivnest.users (email, name, role, password_hash, recovery_hash) values ('shelter@example.com', 'Shelter A', 'rescuer', '!', '!'), ('desk@example.com', 'Desk', 'admin', '!', '!') returning id`;
+  rescuer = rows[0]!.id; desk = rows[1]!.id;
+  await p.savePayPage(rescuer, PAGE);
+  await s.approvePayPage(rescuer, PAGE, proof());
+  jar.clear(); inbox.length = 0; mail(false);
+});
+afterAll(async () => { await sql.end(); box.close(); });
+
+describe('1. email', () => {
+  it('lets a rescuer who lost the password and the recovery code back in with one link', async () => {
+    mail(true);
+    await auth.join({ name: 'Mei', email: 'mei@example.com', area: 'Ipoh', password: 'first password' });
+    await auth.askForLink('mei@example.com');
+    await sendMail();
+    const link = linkIn(inbox.find((m) => m.includes('Set a new'))!, 'recover');
+    expect(await auth.linkWorks(link, 'password')).toBe(true);
+    expect(await auth.linkWorks(link, 'email')).toBe(false);
+    expect(await auth.recoverByLink(link, 'second password')).toMatch(/^\w{5}-/);
+    await expect(auth.recoverByLink(link, 'third password')).rejects.toThrow(/used or is too old/);
+    await expect(auth.signIn('mei@example.com', 'first password')).rejects.toThrow(s.Problem);
+    await auth.signIn('mei@example.com', 'second password');
+  });
+  it('sends nothing to an address without an account, and no link works after its hour', async () => {
+    mail(true);
+    await auth.askForLink('nobody@example.com');
+    expect(await sql`select 1 from waivnest.mails`).toHaveLength(0);
+    await auth.join({ name: 'Mei', email: 'mei@example.com', area: '', password: 'first password' });
+    await auth.askForLink('mei@example.com');
+    await sql`update waivnest.mail_links set expires_at = now()`;
+    await sendMail();
+    await expect(auth.recoverByLink(linkIn(inbox.find((m) => m.includes('Set a new'))!, 'recover'), 'second password')).rejects.toThrow(s.Problem);
+  });
+  it('writes to a rescuer about a new request, but only at an address that was confirmed', async () => {
+    mail(true);
+    const pet = await addPet(), request = { petId: pet, name: 'Sam', contact: 'sam@example.com', home: 'house', message: 'Bring the big box' };
+    await s.apply(request);
+    expect(await sql`select 1 from waivnest.mails`).toHaveLength(0);
+    await sql`update waivnest.users set email_checked_at = now() where id = ${rescuer}`;
+    await s.apply(request); await sendMail();
+    expect(inbox).toHaveLength(1);
+    expect(inbox[0]).toContain('To: shelter@example.com');
+    expect(inbox[0]).toContain(`/desk/${pet}`);
+    expect(inbox[0]).not.toContain('sam@example.com'); // contacts stay on the site
+    expect(await sql`select 1 from waivnest.mails`).toHaveLength(0);
+  });
+  it('stops at ten a day to one person, and does nothing at all while no mailbox is set up', async () => {
+    mail(true);
+    for (let i = 0; i < 12; i++) await queueMail(sql, 'one@example.com', `No ${i}`, ['x']);
+    await sendMail();
+    expect(inbox).toHaveLength(10);
+    mail(false);
+    await queueMail(sql, 'one@example.com', 'Off', ['x']);
+    expect(await sql`select 1 from waivnest.mails`).toHaveLength(0);
+  });
+  it('cannot be made to write extra headers', async () => {
+    mail(true);
+    await queueMail(sql, 'one@example.com', 'Hello\r\nBcc: many@example.com', ['x']); await sendMail();
+    expect(inbox[0]).not.toMatch(/^Bcc:/m);
+  });
+});
+
+describe('2. false adoptions', () => {
+  it('holds the first paid adoption until the desk has looked, however long the wait', async () => {
+    const pet = await addPet(), link = await promise(pet), a = await adopt(pet);
+    expect(await held(a.id)).toEqual({ held: true, warnings: ['First paid adoption from this rescuer'] });
+    await waitOver();
+    expect((await row(link)).status).toBe('home');
+    await s.judge(a.id, true, desk); await waitOver();
+    expect((await row(link)).status).toBe('due');
+  });
+  it('lets an ordinary second adoption through and stops the ones with a warning sign', async () => {
+    await known();
+    const run = async (contact: string, a = 'home', r = 'shelter', donor?: string) => { const pet = await addPet(); await promise(pet, donor ?? `${p.letters(5).toLowerCase()}@example.com`); return held((await adopt(pet, contact, a, r)).id); };
+    expect((await run('+60 11-1111 1111')).held).toBe(false);
+    await sql`update waivnest.promises set status = 'kept' where status = 'home'`;
+    expect((await run('011 1111 1111')).warnings).toEqual(['The same person has adopted from this rescuer before']);
+    expect((await run('Shelter@Example.com')).warnings).toEqual(['The adopter gave the rescuer’s own contact']);
+    expect((await run('friend@example.com', 'home', 'shelter', 'friend@example.com')).warnings).toEqual(['The adopter and the donor gave the same contact']);
+    await sql`update waivnest.promises set status = 'kept' where status = 'home'`;
+    expect((await run('other@example.com', 'same', 'same')).warnings).toEqual(['The adopter and the rescuer used the same internet address']);
+  });
+  it('undoes an adoption the desk finds false: nobody pays and the listing is hidden', async () => {
+    const pet = await addPet(), link = await promise(pet), a = await adopt(pet);
+    await s.judge(a.id, false, desk);
+    expect((await row(link)).status).toBe('ended');
+    expect((await sql`select status, review from waivnest.pets where id = ${pet}`)[0]).toEqual({ status: 'listed', review: 'waiting' });
+    await expect(s.judge(a.id, true, desk)).rejects.toThrow(/already been decided/);
+  });
+  it('stops the money when the adopter says the pet is not there', async () => {
+    const pet = await addPet(), link = await promise(pet), a = await adopt(pet);
+    await s.notWithMe(a.link);
+    expect((await row(link)).status).toBe('ended');
+    await expect(s.notWithMe(a.link)).rejects.toThrow(s.Problem);
+  });
+  it('approves no payment page without a written check, and keeps every check', async () => {
+    const [c] = await sql`select user_id, checked_by, proof, looked_at from waivnest.identity_checks`;
+    expect(c).toMatchObject({ user_id: rescuer, checked_by: desk, proof: 'registry' });
+    await expect(sql`insert into waivnest.identity_checks (user_id, proof, looked_at, reached) values (${rescuer}, 'none', 'xxx', 'xxx')`).rejects.toThrow();
+  });
+  it('pays nobody real money from the fund before the rescuer is checked, the wait is over and the adoption is cleared', async () => {
+    env.live = true;
+    try {
+      await s.turnDownPayPage(rescuer); // back to the fund, and unknown again
+      const pet = await addPet();
+      await expect(s.createGift({ amountSen: 30000, petId: pet, donorName: '', utm: {} })).rejects.toThrow(s.Problem);
+      await s.checkIdentity(rescuer, proof());
+      const g = await s.createGift({ amountSen: 30000, petId: pet, donorName: '', utm: {} });
+      await s.receiveGift(g.id, { amountSen: 30000, currency: 'myr' });
+      const a = await adopt(pet);
+      const [out] = await sql<{ id: string }[]>`select id from waivnest.payouts`;
+      await expect(s.recordPayout(out!.id, 'BANK-1')).rejects.toThrow(/holding period/);
+      await sql`update waivnest.payouts set due_at = now()`;
+      await expect(s.recordPayout(out!.id, 'BANK-1')).rejects.toThrow(/whether this adoption is real/);
+      await s.judge(a.id, true, desk);
+      await sql`update waivnest.users set identity_at = null where id = ${rescuer}`;
+      await expect(s.recordPayout(out!.id, 'BANK-1')).rejects.toThrow(/who this rescuer is/);
+      await s.checkIdentity(rescuer, proof());
+      await s.recordPayout(out!.id, 'BANK-1');
+      expect((await kinds()).at(-1)).toBe('payout');
+      await expect(s.cameBack(rescuer, pet)).rejects.toThrow(/already been paid/);
+    } finally { env.live = false; }
+  });
+});
+
+describe('3. direct fees have the fund’s wait and limit', () => {
+  it('asks for no money for 14 days, then gives 7 days to pay', async () => {
+    await known();
+    const pet = await addPet(), link = await promise(pet); await adopt(pet);
+    let r = await row(link);
+    expect(r.status).toBe('home');
+    expect(r.pay_from.getTime() - Date.now()).toBeGreaterThan(13.9 * DAY);
+    await expect(p.saidPaid(link, 'BANK-1234')).rejects.toThrow(s.Problem);
+    await sql`update waivnest.promises set pay_from = now() + interval '1 minute' where token = ${link}`; await s.upkeep();
+    expect((await row(link)).status).toBe('home');
+    await waitOver(); r = await row(link);
+    expect(r.status).toBe('due');
+    expect(r.due_at.getTime() - Date.now()).toBeGreaterThan(6.9 * DAY);
+  });
+  it('promises RM 350 at most', async () => {
+    expect((await row(await ask(await addPet({ fee_sen: 90000 })))).amount_sen).toBe(35000);
+    expect((await row(await ask(await addPet({ fee_sen: 12000 })))).amount_sen).toBe(12000);
+  });
+  it('owes nothing when the pet comes back during the wait', async () => {
+    const pet = await addPet(), link = await promise(pet); await adopt(pet);
+    await s.cameBack(rescuer, pet);
+    expect((await row(link)).status).toBe('ended');
+    await expect(s.cameBack(desk, pet)).rejects.toThrow(s.Problem);
+  });
+});
+
+describe('4. a donor who does not answer', () => {
+  it('neither holds a pet nor reaches the public ledger', async () => {
+    const pet = await addPet(), joke = await ask(pet, '+60111111111'), real = await ask(pet, 'real@example.com');
+    expect(await kinds()).toEqual([]);
+    await p.answerCheck((await row(real)).check_token);
+    expect([(await row(real)).status, (await row(joke)).status]).toEqual(['open', 'ended']);
+    expect(await kinds()).toEqual(['promise_made']);
+    await expect(p.answerCheck((await row(joke)).check_token)).rejects.toThrow(/does not need your promise/);
+    expect(await p.answerCheck((await row(real)).check_token)).toBe(real); // pressed twice
+    expect(await kinds()).toEqual(['promise_made']);
+  });
+  it('is forgotten after 3 days, and at most 5 can wait for one pet', async () => {
+    const pet = await addPet(), first = await ask(pet, 'a0@example.com');
+    for (let i = 1; i < 5; i++) await ask(pet, `a${i}@example.com`);
+    await expect(ask(pet, 'a5@example.com')).rejects.toThrow(/Several donors/);
+    await sql`update waivnest.promises set expires_at = now()`;
+    await expect(p.answerCheck((await row(first)).check_token)).rejects.toThrow(s.Problem);
+    await s.upkeep();
+    expect((await row(first)).status).toBe('ended');
+    expect(await kinds()).toEqual([]);
+    await ask(pet, 'a5@example.com');
+  });
+  it('cannot confirm from their own page, because the link is only in the message', () => {
+    const page = readFileSync(path(__dirname, '../src/app/promise/[token]/page.tsx'), 'utf8');
+    expect(page).not.toContain('check_token');
+  });
+});
+
+describe('5. "the money never arrived"', () => {
+  const paid = async () => { await known(); const pet = await addPet(), link = await promise(pet); await adopt(pet, `${p.letters(6)}@example.com`); await waitOver(); await p.saidPaid(link, 'FPX-20271227-88'); return { pet, link, id: (await row(link)).id as string }; };
+  it('needs a receipt number from the donor', async () => {
+    const { link } = await paid();
+    expect(await row(link)).toMatchObject({ status: 'sent', receipt: 'FPX-20271227-88' });
+    await sql`update waivnest.promises set status = 'due'`;
+    for (const bad of ['', 'abc', '<script>', 'x'.repeat(61)]) await expect(p.saidPaid(link, bad)).rejects.toThrow(/receipt/);
+  });
+  it('goes to the desk when the donor disagrees, and pauses new promises to that rescuer', async () => {
+    const { link, id } = await paid(), waiting = await ask(await addPet(), 'next@example.com');
+    await expect(p.askToLook(link)).rejects.toThrow(s.Problem);
+    await p.answerPromise(rescuer, id, 'not-received'); await p.askToLook(link);
+    expect((await row(link)).status).toBe('asked');
+    await expect(ask(await addPet(), 'more@example.com')).rejects.toThrow(/looking into a payment/);
+    await expect(p.answerCheck((await row(waiting)).check_token)).rejects.toThrow(/looking into a payment/);
+    expect(await s.decidePayment(id, 'paid')).toMatch(/marked as paid/);
+    expect((await row(link)).status).toBe('kept');
+    await p.answerCheck((await row(waiting)).check_token);
+  });
+  it('goes to the desk by itself when the rescuer stays silent for 7 days', async () => {
+    const { link } = await paid();
+    await sql`update waivnest.promises set sent_at = now() - interval '6 days' where token = ${link}`; await s.upkeep();
+    expect((await row(link)).status).toBe('sent');
+    await sql`update waivnest.promises set sent_at = now() - interval '7 days' where token = ${link}`; await s.upkeep();
+    expect((await row(link)).status).toBe('asked');
+  });
+  it('takes the payment page from a rescuer who is wrong twice', async () => {
+    const { link, id } = await paid();
+    await p.answerPromise(rescuer, id, 'not-received'); await p.askToLook(link); await s.decidePayment(id, 'paid');
+    const pet = await addPet(), next = await promise(pet, 'n@example.com'); await adopt(pet, 'm@example.com'); await waitOver(); await p.saidPaid(next, 'FPX-2');
+    const second = (await row(next)).id as string;
+    await p.answerPromise(rescuer, second, 'not-received'); await p.askToLook(next);
+    expect(await s.decidePayment(second, 'paid')).toMatch(/wrong 2 times/);
+    expect((await sql`select pay_url, identity_at from waivnest.users where id = ${rescuer}`)[0]).toEqual({ pay_url: '', identity_at: null });
+  });
+  it('asks the donor again when the desk finds no payment, and only once', async () => {
+    const { link, id } = await paid();
+    await p.answerPromise(rescuer, id, 'not-received'); await p.askToLook(link);
+    await s.decidePayment(id, 'unpaid');
+    expect((await row(link)).status).toBe('due');
+    await expect(p.askToLook(link)).rejects.toThrow(s.Problem);
+    await expect(s.decidePayment(id, 'paid')).rejects.toThrow(/already been decided/);
+    await p.saidPaid(link, 'FPX-second-try'); await p.answerPromise(rescuer, id, 'not-received'); await p.askToLook(link); // a new payment can be looked into again
+    expect((await row(link)).status).toBe('asked');
+  });
+});
+
+describe('6. the sign-up form', () => {
+  const join = (password: string) => auth.join({ name: 'Mei', email: 'mei@example.com', area: '', password });
+  it('answers the same whether or not the email has an account', async () => {
+    expect(await join('first password')).toMatch(/^\w{5}-/);
+    jar.clear();
+    expect(await join('another password')).toMatch(/^\w{5}-/);
+    expect(await sql`select 1 from waivnest.users where email = 'mei@example.com'`).toHaveLength(2);
+  });
+  it('does the same amount of work both times, so a stopwatch learns nothing', async () => {
+    const time = async (email: string) => { const t = performance.now(); await auth.join({ name: 'Mei', email, area: '', password: crypto.randomUUID() }); return performance.now() - t; };
+    await time('warm@example.com');
+    const mid = async (email: (i: number) => string) => { const all = []; for (let i = 0; i < 7; i++) all.push(await time(email(i))); return all.sort((a, b) => a - b)[3]!; };
+    const taken = await mid(() => 'warm@example.com'), free = await mid((i) => `free${i}@example.com`);
+    expect(Math.max(taken, free) / Math.min(taken, free)).toBeLessThan(1.5);
+  });
+  it('keeps two accounts with one email apart: each password and code opens its own', async () => {
+    const first = (await join('first password'))!, second = (await join('another password'))!;
+    const who = async () => (await auth.currentUser())?.id;
+    await auth.signIn('mei@example.com', 'first password'); const a = [...jar.values()][0];
+    await auth.signIn('mei@example.com', 'another password'); const b = [...jar.values()][0];
+    expect(a).not.toBe(b); expect(await who()).toBeTruthy();
+    const owner = async (session: string | undefined) => (await sql`select user_id from waivnest.sessions where token_hash = ${(await import('@/lib/tokens')).sha256(session!)}`)[0]?.user_id;
+    expect(await owner(a)).not.toBe(await owner(b));
+    await auth.recover('mei@example.com', first, 'third password');
+    await auth.signIn('mei@example.com', 'another password');
+    await expect(auth.signIn('mei@example.com', 'first password')).rejects.toThrow(s.Problem);
+    await auth.recover('mei@example.com', second, 'fourth password');
+  });
+  it('signs in instead of making a third account when both email and password are known', async () => {
+    await join('first password');
+    expect(await join('first password')).toBeNull();
+    expect(await sql`select 1 from waivnest.users where email = 'mei@example.com'`).toHaveLength(1);
+  });
+  it('lets one account per email be the confirmed one', async () => {
+    mail(true);
+    await join('first password'); await join('another password'); await sendMail();
+    const links = inbox.map((m) => linkIn(m, 'confirm-email'));
+    await auth.confirmEmail(links[0]!);
+    await expect(auth.confirmEmail(links[1]!)).rejects.toThrow(/earlier account/);
+    await expect(auth.confirmEmail(links[0]!)).rejects.toThrow(/used or is too old/);
+  });
+});
+
+describe('7. visitor limits', () => {
+  const from = (h: Record<string, string>, onVercel: boolean, proxies = 0) => addressFrom(new Headers(h), { onVercel, proxies });
+  it('believe only Vercel’s own header on Vercel', () => {
+    expect(from({ 'x-vercel-forwarded-for': '9.9.9.9', 'x-forwarded-for': '1.1.1.1' }, true)).toBe('9.9.9.9');
+    expect(from({ 'x-forwarded-for': '1.1.1.1', 'x-real-ip': '1.1.1.1' }, true)).toBe('unknown');
+  });
+  it('ignore what a visitor writes on any other host', () => {
+    expect(from({ 'x-forwarded-for': '1.1.1.1', 'x-vercel-forwarded-for': '2.2.2.2' }, false)).toBe('unknown');
+    expect(from({ 'x-forwarded-for': 'forged, 1.1.1.1, 8.8.8.8' }, false, 1)).toBe('8.8.8.8');
+    expect(from({ 'x-forwarded-for': 'forged, 8.8.8.8, 10.0.0.1' }, false, 2)).toBe('8.8.8.8');
+    expect(from({ 'x-forwarded-for': '8.8.8.8' }, false, 2)).toBe('unknown');
+  });
+});
+
+describe('links to other websites', () => {
+  it('all go through the one component that opens a new tab', () => {
+    const files = readdirSync(path(__dirname, '../src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
+    for (const f of files) {
+      const text = readFileSync(path(__dirname, '../src', f), 'utf8');
+      if (f.endsWith('Out.tsx')) { expect(text).toContain('target="_blank" rel="noopener noreferrer nofollow"'); continue; }
+      expect(text, f).not.toMatch(/<a\b[^>]*href=("https?:|\{(?![`"']?[/#]))/);
+      expect(text, f).not.toMatch(/<Link\b[^>]*href="https?:/);
+      expect(text, f).not.toMatch(/window\.open|location\.(href|assign|replace)/);
+      expect(text, f).not.toMatch(/redirect\((['"`]https?:|[^)]*url)/i);
+    }
+  });
+});

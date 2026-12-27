@@ -14,7 +14,7 @@ export default async function Payment() {
     <div className="page wrap"><div className="narrow stack-l">
       <div className="stack"><h1 className="calm">Your payment page</h1>
         <p className="lead">Donors pay you here, straight into your own account. Waivnest never holds the money and takes no share.</p></div>
-      {u!.pay_url && <p className="message">{u!.pay_checked_at ? `Checked on ${day(u!.pay_checked_at)}. If you change it, it is hidden until we have checked it again.` : 'We are checking this page. Donors cannot see it yet.'}</p>}
+      {u!.pay_url && <p className="message">{u!.pay_checked_at ? `Checked on ${day(u!.pay_checked_at)}. If you change it, it is hidden until we have checked it again.` : 'We are checking this page and will contact you to make sure who you are. Donors cannot see it yet.'}</p>}
       <PayPageForm name={u!.pay_name} url={u!.pay_url} />
       <div className="prose">
         <h2>If you have no payment page</h2>

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState } from 'react';
-import { askToAdopt, estimate, give, joinAction, payPage, promise, recoverAction, savePet, sendMessage, signInAction, type Estimate } from '@/app/actions';
+import { askToAdopt, emailLink, estimate, give, joinAction, payPage, promise, recoverAction, recoverLinkAction, savePet, sendMessage, signInAction, type Estimate } from '@/app/actions';
 import type { FormState } from '@/lib/checks';
 import { rm } from '@/lib/money';
 import { percent } from '@/lib/percent';
@@ -50,7 +50,7 @@ export function PromiseForm({ petId, submit }: { petId: string; submit: string }
         <>
           <input type="hidden" name="pet" value={petId} />
           <Field name="name" label="Your name" state={s} autoComplete="name" maxLength={80} />
-          <Field name="contact" label="WhatsApp number or email" hint="Only the rescuer sees this, to tell you when the pet has gone home. Start a number with its country code." state={s} />
+          <Field name="contact" label="WhatsApp number or email" hint="Only the rescuer sees this. Start a number with its country code." state={s} />
         </>
       )}
     </Form>
@@ -96,7 +96,7 @@ function SaveCode({ code, title }: { code: string; title: string }) {
   return (
     <div className="stack" role="status">
       <h2>{title}</h2>
-      <p className="lead">Save this recovery code. It is the only way back in if you forget your password, and it is shown once.</p>
+      <p className="lead">Save this recovery code. You need it if you forget your password, and it is shown once.</p>
       <p className="panel big" style={{ overflowWrap: 'anywhere' }}>{code}</p>
       <div className="actions"><CopyButton text={code} label="Copy code" /><Link className="button compact" href="/desk">Go to your pets</Link></div>
     </div>
@@ -138,6 +138,37 @@ export const RecoverForm = () => (
     )}
   </Form>
 );
+
+export const EmailLinkForm = () => (
+  <Form action={emailLink} submit="Email me a link" once>
+    {(s) => <Field name="email" label="Email" type="email" state={s} autoComplete="email" />}
+  </Form>
+);
+
+export const NewPasswordForm = ({ link }: { link: string }) => (
+  <Form action={recoverLinkAction} submit="Set new password" onDone={(s) => <SaveCode code={s.done!} title="Your password is changed" />}>
+    {(s) => (
+      <>
+        <input type="hidden" name="link" value={link} />
+        <Password name="password" label="New password" hint="At least 10 characters." state={s} autoComplete="new-password" />
+      </>
+    )}
+  </Form>
+);
+
+/** What a person at the fund desk writes down before a rescuer can be paid. */
+export function ProofFields() {
+  const nothing = {};
+  return (
+    <>
+      <Field name="proof" label="What shows who they are" state={nothing} required options={[['', 'Choose one'], ['registry', 'A public register'], ['website', 'Their official website'], ['call', 'A document shown on a video call']]} />
+      <Field name="lookedAt" label="What you looked at" hint="The page or the kind of document. Leave out ID and account numbers." state={nothing} required minLength={3} maxLength={300} />
+      <Field name="reached" label="How you reached them" hint="Use a contact that you found yourself, not one from this account." state={nothing} required minLength={3} maxLength={300} />
+    </>
+  );
+}
+
+export const ReceiptField = () => <Field name="receipt" label="Number on your receipt" hint="From the payment page, your bank or the confirmation email." state={{}} required minLength={4} maxLength={60} autoComplete="off" />;
 
 export const MessageForm = () => (
   <Form action={sendMessage} submit="Send message" once>

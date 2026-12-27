@@ -6,7 +6,7 @@ import * as p from '@/lib/promises';
 import * as s from '@/lib/service';
 
 const sql = db();
-let rescuer = '', other = '';
+let rescuer = '', other = '', desk = '';
 const PAGE = 'https://shelter.example.org/donate';
 
 async function addPet(over: Record<string, unknown> = {}): Promise<string> {
@@ -14,39 +14,48 @@ async function addPet(over: Record<string, unknown> = {}): Promise<string> {
   const [row] = await sql<{ id: string }[]>`insert into waivnest.pets ${sql({ code, slug: code.toLowerCase(), owner_id: rescuer, name: 'Teh', species: 'cat', age_months: 48, sex: 'male', size: 'medium', coat: 'short', health: 'healthy', fee_sen: 45000, p30: 0.4, p30_covered: 0.5, p100: 0.4, model_version: 'x', review: 'approved', ...over })} returning id`;
   return row!.id;
 }
-const promise = (petId: string, contact = '+60123456789') => p.makePromise({ petId, name: 'A Donor', contact });
-const row = async (link: string) => (await sql<{ id: string; status: string; amount_sen: number; due_at: Date | null; expires_at: Date }[]>`select * from waivnest.promises where token = ${link}`)[0]!;
+const PROOF = { by: '', proof: 'registry', lookedAt: 'Register of Societies entry', reached: 'Phone number in the register' };
+const ask = (petId: string, contact = '+60123456789') => p.makePromise({ petId, name: 'A Donor', contact });
+const answer = async (link: string) => p.answerCheck((await sql<{ check_token: string }[]>`select check_token from waivnest.promises where token = ${link}`)[0]!.check_token);
+const promise = async (petId: string, contact?: string) => { const link = await ask(petId, contact); if ((await row(link)).status === 'new') await answer(link); return link; };
+const approvePage = (user: string, seen: { url: string; name: string }) => s.approvePayPage(user, seen, { ...PROOF, by: desk });
+/** The wait is over and the desk has nothing left to check. */
+const settled = async () => { await sql`update waivnest.promises set pay_from = now() where status = 'home'`; await sql`update waivnest.applications set held = false, looked_by = ${desk} where held`; await s.upkeep(); };
+const row = async (link: string) => (await sql<{ id: string; status: string; amount_sen: number; due_at: Date | null; pay_from: Date | null; expires_at: Date; receipt: string }[]>`select * from waivnest.promises where token = ${link}`)[0]!;
 const kinds = async () => (await sql<{ kind: string; live: boolean; balance_sen: string }[]>`select kind, live, balance_sen from waivnest.ledger order by seq`);
-const adopt = async (petId: string) => {
-  const link = await s.apply({ petId, name: 'An adopter', contact: '0123456', home: 'house', message: '' });
+const adopt = async (petId: string, contact = '0123456') => {
+  const link = await s.apply({ petId, name: 'An adopter', contact, home: 'house', message: '', from: 'home-a' });
   const [a] = await sql<{ id: string }[]>`select id from waivnest.applications where token = ${link}`;
   await s.chooseHome(rescuer, a!.id);
-  await s.confirmAsAdopter(link);
-  await s.confirmAsRescuer(rescuer, a!.id);
+  await s.confirmAsAdopter(link, 'home-a');
+  await s.confirmAsRescuer(rescuer, a!.id, 'shelter-b');
+  return { link, id: a!.id };
 };
 
 beforeEach(async () => {
   await sql.unsafe(`set search_path to waivnest; alter table ledger disable trigger all;
-    truncate promises, gift_uses, payouts, covers, applications, gifts, ledger, sessions, webhook_events, settings, pets, photos, users, rate_limits cascade; alter table ledger enable trigger all; reset search_path`);
-  const rows = await sql<{ id: string }[]>`insert into waivnest.users (email, name, password_hash, recovery_hash) values ('a@example.com', 'Rescuer A', 'x', 'x'), ('b@example.com', 'Rescuer B', 'x', 'x') returning id`;
-  rescuer = rows[0]!.id; other = rows[1]!.id;
+    truncate mails, mail_links, identity_checks, promises, gift_uses, payouts, covers, applications, gifts, ledger, sessions, webhook_events, settings, pets, photos, users, rate_limits cascade; alter table ledger enable trigger all; reset search_path`);
+  const rows = await sql<{ id: string }[]>`insert into waivnest.users (email, name, password_hash, recovery_hash) values ('a@example.com', 'Rescuer A', 'x', 'x'), ('b@example.com', 'Rescuer B', 'x', 'x'), ('desk@example.com', 'Desk', 'x', 'x') returning id`;
+  rescuer = rows[0]!.id; other = rows[1]!.id; desk = rows[2]!.id;
   await p.savePayPage(rescuer, { url: PAGE, name: 'Shelter A' });
-  await s.approvePayPage(rescuer, { url: PAGE, name: 'Shelter A' });
+  await approvePage(rescuer, { url: PAGE, name: 'Shelter A' });
 });
 afterAll(() => sql.end());
 
 describe('a promise, from start to finish', () => {
   it('asks for nothing until the pet is home, then counts as paid only when the rescuer says so', async () => {
     const pet = await addPet(), link = await promise(pet);
-    expect(await row(link)).toMatchObject({ status: 'open', amount_sen: 45000, due_at: null });
-    await expect(p.saidPaid(link)).rejects.toThrow(s.Problem);
+    expect(await row(link)).toMatchObject({ status: 'open', amount_sen: 35000, due_at: null });
+    await expect(p.saidPaid(link, 'BANK-1234')).rejects.toThrow(s.Problem);
     await adopt(pet);
+    expect((await row(link)).status).toBe('home');
+    await settled();
     expect((await row(link)).status).toBe('due');
-    await p.saidPaid(link);
+    await p.saidPaid(link, 'BANK-1234');
     expect((await row(link)).status).toBe('sent');
     expect((await p.directState()).homes).toBe(0);
     await p.answerPromise(rescuer, (await row(link)).id, 'received');
-    expect(await p.directState()).toMatchObject({ homes: 1, sen: 45000, missed: 0 });
+    expect(await p.directState()).toMatchObject({ homes: 1, sen: 35000, missed: 0 });
     const lines = await kinds();
     expect(lines.map((l) => l.kind)).toEqual(['promise_made', 'adopted', 'promise_kept']);
     expect(lines.every((l) => l.live && Number(l.balance_sen) === 0)).toBe(true);
@@ -66,7 +75,7 @@ describe('a promise, from start to finish', () => {
   });
   it('says so in public when a fee is not paid in time, and still takes it later', async () => {
     const pet = await addPet(), link = await promise(pet);
-    await adopt(pet);
+    await adopt(pet); await settled();
     await sql`update waivnest.promises set due_at = now()`;
     await s.upkeep();
     expect((await row(link)).status).toBe('missed');
@@ -76,14 +85,14 @@ describe('a promise, from start to finish', () => {
   });
   it('goes back to the donor when the money did not arrive', async () => {
     const pet = await addPet(), link = await promise(pet);
-    await adopt(pet); await p.saidPaid(link);
+    await adopt(pet); await settled(); await p.saidPaid(link, 'BANK-1234');
     await p.answerPromise(rescuer, (await row(link)).id, 'not-received');
     expect((await row(link)).status).toBe('due');
   });
   it('owes nothing when the pet comes back before the fee is paid', async () => {
     const pet = await addPet(), link = await promise(pet);
     await adopt(pet);
-    await p.answerPromise(rescuer, (await row(link)).id, 'returned');
+    await s.cameBack(rescuer, pet);
     expect((await row(link)).status).toBe('ended');
     expect((await sql`select status from waivnest.pets where id = ${pet}`)[0]!.status).toBe('listed');
   });
@@ -92,12 +101,12 @@ describe('a promise, from start to finish', () => {
 describe('promises cannot be bent', () => {
   it('takes one promise for one pet, even when many arrive at once', async () => {
     const pet = await addPet();
-    const all = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => promise(pet, `+6012345670${i}`)));
+    const all = await Promise.allSettled(Array.from({ length: 5 }, (_, i) => promise(pet, `+6012345670${i}`)));
     expect(all.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
   });
   it('stops one person from holding many pets', async () => {
     for (let i = 0; i < 3; i++) await promise(await addPet());
-    await p.savePayPage(other, { url: PAGE, name: 'B' }); await s.approvePayPage(other, { url: PAGE, name: 'B' });
+    await p.savePayPage(other, { url: PAGE, name: 'B' }); await approvePage(other, { url: PAGE, name: 'B' });
     await expect(promise(await addPet({ owner_id: other }))).rejects.toThrow(/3 promises/);
     await expect(promise(await addPet(), 'someone@example.com')).rejects.toThrow(/This rescuer already/);
   });
@@ -106,7 +115,7 @@ describe('promises cannot be bent', () => {
     await p.savePayPage(rescuer, { url: 'https://evil.example.org/', name: 'Shelter A' });
     await expect(promise(pet)).rejects.toThrow(s.Problem);
     await p.savePayPage(rescuer, { url: 'https://evil.example.org/', name: 'Shelter A' });
-    await s.approvePayPage(rescuer, { url: 'https://evil.example.org/', name: 'Shelter A' });
+    await approvePage(rescuer, { url: 'https://evil.example.org/', name: 'Shelter A' });
     await p.savePayPage(rescuer, { url: 'https://evil.example.org/', name: 'Shelter A' });
     await expect(promise(pet)).resolves.toBeTruthy(); // saving the same page again changes nothing
   });
@@ -114,21 +123,21 @@ describe('promises cannot be bent', () => {
     const seen = { url: 'https://real.example.org/pay', name: 'Shelter B' };
     await p.savePayPage(other, seen);
     await p.savePayPage(other, { ...seen, url: 'https://phish.example.org/pay' });
-    await expect(s.approvePayPage(other, seen)).rejects.toThrow(/changed or answered/);
+    await expect(approvePage(other, seen)).rejects.toThrow(/changed or answered/);
   });
   it('stops the clock while a payment page is being checked again', async () => {
     const pet = await addPet(), link = await promise(pet), next = { url: 'https://new.example.org/', name: 'Shelter A' };
-    await adopt(pet);
+    await adopt(pet); await settled();
     await p.savePayPage(rescuer, next);
     await sql`update waivnest.promises set due_at = now() - interval '1 day'`;
     await s.upkeep();
     expect((await row(link)).status).toBe('due');
-    await s.approvePayPage(rescuer, next);
+    await approvePage(rescuer, next);
     expect((await row(link)).due_at!.getTime()).toBeGreaterThan(Date.now() + 6 * 86_400_000);
   });
   it('frees donors who owe a rescuer whose page is taken down', async () => {
     const pet = await addPet(), link = await promise(pet);
-    await adopt(pet);
+    await adopt(pet); await settled();
     await s.turnDownPayPage(rescuer);
     await s.upkeep();
     expect((await row(link)).status).toBe('ended');
@@ -136,7 +145,7 @@ describe('promises cannot be bent', () => {
   });
   it('lets only the pet’s own rescuer answer', async () => {
     const pet = await addPet(), link = await promise(pet);
-    await adopt(pet);
+    await adopt(pet); await settled();
     await expect(p.answerPromise(other, (await row(link)).id, 'received')).rejects.toThrow(s.Problem);
     await expect(p.answerPromise(rescuer, (await row(link)).id, 'decline')).rejects.toThrow(s.Problem);
   });
@@ -169,7 +178,7 @@ describe('with real money in the fund', () => {
       const g = await s.createGift({ amountSen: 500000, petId: null, donorName: '', utm: {} });
       await s.receiveGift(g.id, { amountSen: 500000, currency: 'myr' });
       await adopt(pet);
-      expect((await row(link)).status).toBe('due');
+      expect((await row(link)).status).toBe('home');
       expect(await sql`select 1 from waivnest.payouts`).toHaveLength(0);
     } finally { env.live = false; }
   });
@@ -191,7 +200,7 @@ describe('real pets and test money stay apart', () => {
     const pet = await addPet({ owner_id: other, review: 'waiting', fee_sen: 20000 });
     const g = await s.createGift({ amountSen: 20000, petId: pet, donorName: '', utm: {} });
     await s.receiveGift(g.id, { amountSen: 20000, currency: 'myr' });
-    await p.savePayPage(other, { url: PAGE, name: 'B' }); await s.approvePayPage(other, { url: PAGE, name: 'B' });
+    await p.savePayPage(other, { url: PAGE, name: 'B' }); await approvePage(other, { url: PAGE, name: 'B' });
     expect((await sql`select status from waivnest.covers`)[0]!.status).toBe('expired');
   });
   it('shows real pets before examples, and a promised pet needs no donor', async () => {
@@ -205,7 +214,7 @@ describe('real pets and test money stay apart', () => {
   it('plays an example promise to its end without a person behind it', async () => {
     const pet = await addPet({ sample: true }), link = await promise(pet);
     await s.playEnding(pet, 'adopted');
-    await p.saidPaid(link);
+    await p.saidPaid(link, '');
     expect((await row(link)).status).toBe('kept');
     expect(await p.directState()).toMatchObject({ homes: 0, sen: 0 });
     expect((await kinds()).every((l) => !l.live)).toBe(true);

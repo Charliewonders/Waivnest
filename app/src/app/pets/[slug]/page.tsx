@@ -11,6 +11,7 @@ import { env } from '@/lib/env';
 import { rm } from '@/lib/money';
 import { basis, percent } from '@/lib/model';
 import { chanceNow, donorPath, needsDonor, petBySlug, photoUrls } from '@/lib/pets';
+import { RULES } from '@/lib/rules';
 import { freshen } from '@/lib/service';
 
 const load = cache(async (slug: string) => {
@@ -54,9 +55,9 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
               {pet.cover_sen ? (
                 <p className="lead">A cover is open until {day(pet.cover_until!)}. An adopter pays {left > 0 ? rm(left) : 'nothing'}, and the fund pays the rescuer {rm(pet.cover_sen)}.</p>
               ) : pet.promise_until ? (
-                <p className="lead">A donor has promised to pay {pet.rescuer} the {rm(pet.fee_sen)} fee if {pet.name} is adopted by {day(pet.promise_until)}. The adopter does not pay it.</p>
+                <p className="lead">A donor has promised to pay {pet.rescuer} {rm(pet.promise_sen!)} if {pet.name} is adopted by {day(pet.promise_until)}. An adopter pays {pet.fee_sen > pet.promise_sen! ? `the other ${rm(pet.fee_sen - pet.promise_sen!)}` : 'nothing'}.</p>
               ) : pet.fee_sen > 0 && pet.direct ? (
-                <p className="lead">The adoption fee is {rm(pet.fee_sen)}. Promise it now, and pay {pet.rescuer} directly once {pet.name} has gone home.</p>
+                <p className="lead">The adoption fee is {rm(pet.fee_sen)}. {pet.fee_sen > RULES.maxCoverSen ? `Promise ${rm(RULES.maxCoverSen)} of it` : 'Promise it'} now, and pay {pet.rescuer} directly once {pet.name} has gone home.</p>
               ) : pet.fee_sen > 0 && !pet.fund ? (
                 <p className="lead">The adoption fee is {rm(pet.fee_sen)}. Donors can promise it once we have checked the rescuer’s payment page.</p>
               ) : pet.fee_sen > 0 ? (

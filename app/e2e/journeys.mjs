@@ -197,7 +197,14 @@ if (process.env.DATABASE_URL) {
   await press('Bao', 'Approve', 'Approve listing');
   ok(await see(desk, 'Check this rescuer’s payment page first'), 'a real pet is not listed to everyone before its payment page is checked');
   await shot(desk, 'admin-pages');
-  await press('Quiet Paws Society', 'Approve', 'Approve payment page');
+  await line('Quiet Paws Society').getByRole('button', { name: 'Approve', exact: true }).click();
+  await line('Quiet Paws Society').getByRole('button', { name: 'Approve payment page' }).click();
+  ok(await desk.locator('dialog[open]').isVisible(), 'a payment page cannot be approved without writing down who the rescuer is');
+  await desk.locator('dialog[open]').getByLabel('What shows who they are').selectOption('registry');
+  await desk.locator('dialog[open]').getByLabel('What you looked at').fill('Register of Societies entry');
+  await desk.locator('dialog[open]').getByLabel('How you reached them').fill('Phone number in the register');
+  await shot(desk, 'admin-proof');
+  await desk.locator('dialog[open]').getByRole('button', { name: 'Approve payment page' }).click();
   ok(await see(desk, 'Checked '), 'a checked page stays on the desk, so that it can be taken down');
   await press('Bao', 'Approve', 'Approve listing');
   await line('Bao').waitFor({ state: 'detached' });
@@ -208,27 +215,63 @@ if (process.env.DATABASE_URL) {
   await donor.getByRole('link', { name: 'Promise Bao’s fee' }).click(); await donor.waitForURL(/\/promise\?/); // the pet page has a name box of its own
   await donor.getByLabel('Your name').fill('Sam Lee'); await donor.getByLabel('WhatsApp number or email').fill('+60123456789');
   await donor.getByRole('button', { name: /^Promise RM/ }).click();
-  ok(await see(donor, 'You promised Bao’s fee'), 'a donor promises a real pet’s fee');
+  ok(await see(donor, 'Answer one message to start your promise'), 'a promise for a real pet waits until the donor has answered');
   const mineToo = donor.url();
+  await shot(donor, 'promise-new');
+  ok(!(await donor.content()).includes('/promise/confirm/'), 'the donor’s own page does not give the link away');
+  await rescuer.reload();
+  ok(await see(rescuer, 'Sam Lee wants to promise'), 'the rescuer sees who has to answer');
+  const wa = await rescuer.getByRole('link', { name: 'Write to Sam Lee' }).getAttribute('href');
+  ok(wa.startsWith('https://wa.me/60123456789?text='), 'the rescuer can write to the donor');
+  await shot(rescuer, 'desk-new-promise');
+  await donor.goto(new URL(wa).searchParams.get('text').match(/https?:\S+confirm\/\S+/)[0]);
+  await shot(donor, 'promise-confirm');
+  await donor.getByRole('button', { name: 'Confirm my promise' }).click();
+  ok(await see(donor, 'You promised Bao’s fee'), 'a donor promises a real pet’s fee');
   await adopter.goto(base + bao);
   ok(await see(adopter, 'A donor has promised to pay Quiet Paws'), 'the listing says that the fee is promised');
   await adopter.getByLabel('Your name').fill('Jo Tan'); await adopter.getByLabel('Phone or email').fill('012 345 6789'); await adopter.locator('.choice', { hasText: 'Flat' }).click();
   await adopter.getByRole('button', { name: 'Send my request' }).click(); await adopter.waitForURL(/\/adoption\//);
   await rescuer.reload();
-  ok((await rescuer.getByRole('link', { name: 'Write to Sam Lee' }).getAttribute('href')).startsWith('https://wa.me/60123456789?text='), 'the rescuer can write to the donor');
   await shot(rescuer, 'desk-promised');
   await rescuer.getByRole('button', { name: 'Choose this home' }).click(); await rescuer.getByRole('button', { name: 'Choose Jo Tan' }).click();
   await see(rescuer, 'Jo Tan is adopting Bao');
   await adopter.reload(); await adopter.getByRole('button', { name: 'Bao is home with me' }).click(); await adopter.getByRole('button', { name: 'Yes, confirm the adoption' }).click(); await see(adopter, 'You have confirmed');
   await rescuer.reload(); await rescuer.getByRole('button', { name: 'Pet has gone home' }).click(); await rescuer.getByRole('button', { name: 'Yes, confirm the adoption' }).click();
+  ok(await see(rescuer, 'Sam Lee pays you RM 200 soon'), 'nobody is asked to pay during the wait');
+  await shot(rescuer, 'desk-wait');
+  await donor.goto(mineToo);
+  ok(await see(donor, 'Bao has gone home') && !(await donor.getByRole('link', { name: 'Open payment page' }).count()), 'the donor sees no payment page during the wait');
+  await shot(donor, 'promise-wait');
+  await adopter.reload(); await see(adopter, 'Bao is yours'); await shot(adopter, 'adopter-wait');
+  ok(await adopter.getByRole('button', { name: 'Bao is not with me' }).isVisible(), 'the adopter can say that the pet is not there');
+  await desk.goto(`${base}/admin`);
+  ok(await see(desk, 'First paid adoption from this rescuer'), 'the first paid adoption is held for the desk');
+  await shot(desk, 'admin-adoption');
+  const later = postgres(process.env.DATABASE_URL, { prepare: false });
+  const dayPasses = async () => { await later`update waivnest.promises set pay_from = now() where status = 'home'`; await later`delete from waivnest.settings where key = 'synced_at'`; };
+  await dayPasses(); await donor.reload();
+  ok(await see(donor, 'Bao has gone home'), 'the wait being over is not enough while the desk has not looked');
+  await press('Bao', 'It is real', 'Accept adoption'); await line('Bao').waitFor({ state: 'detached' });
+  await dayPasses(); await rescuer.reload();
   ok(await see(rescuer, 'Sam Lee owes you RM'), 'the rescuer sees that the fee is due');
   await donor.goto(mineToo);
   ok((await donor.getByRole('link', { name: 'Open payment page' }).getAttribute('href')) === 'https://shelter.example.org/pay', 'the donor gets the checked payment page');
   await shot(donor, 'promise-due-real');
   await donor.getByRole('button', { name: /^I have paid/ }).click();
+  await donor.getByLabel('Number on your receipt').fill('FPX 88-1234');
+  await shot(donor, 'promise-receipt');
+  await donor.getByRole('button', { name: 'Yes, it is paid' }).click();
   ok(await see(donor, 'The rescuer checks next'), 'a payment is not counted on the donor’s word alone');
   await rescuer.reload();
   await shot(rescuer, 'desk-sent');
+  await rescuer.getByRole('button', { name: 'Not received' }).click(); await rescuer.locator('dialog[open] button[type=submit]').click(); await see(rescuer, 'owes you RM');
+  await donor.reload(); await donor.getByRole('button', { name: 'I did pay, look into it' }).click(); await shot(donor, 'promise-dispute'); await donor.getByRole('button', { name: 'Look into it', exact: true }).click();
+  ok(await see(donor, 'We are looking into your payment'), 'a donor who paid can have it looked into');
+  await desk.reload();
+  ok(await see(desk, 'Receipt FPX 88-1234'), 'the desk sees both sides and the receipt number');
+  await shot(desk, 'admin-dispute');
+  await rescuer.reload(); await shot(rescuer, 'desk-asked'); await later.end();
   await rescuer.getByRole('button', { name: 'Money received' }).click(); await rescuer.getByRole('button', { name: 'Yes, it arrived' }).click();
   ok(await see(rescuer, 'You received RM'), 'the rescuer confirms the money');
   await donor.goto(`${base}/ledger`);
@@ -237,6 +280,15 @@ if (process.env.DATABASE_URL) {
   ok(await see(donor, 'lines match, and the money adds up'), 'the ledger still checks out');
   await shot(donor, 'ledger-real');
 }
+
+// An email that is already in use looks like any other on the sign-up form.
+const stranger = await person('stranger');
+await stranger.goto(`${base}/join`);
+await stranger.getByLabel('Your name or shelter').fill('Nosy'); await stranger.getByLabel('Town or state').fill('Ipoh'); await stranger.getByLabel('Email').fill(email); await stranger.getByLabel('Password', { exact: true }).fill('a guess at a password');
+await stranger.getByRole('button', { name: 'Create account' }).click();
+ok(await see(stranger, 'Your account is ready'), 'the sign-up form does not say that an email has an account');
+await stranger.goto(`${base}/desk`);
+ok(await see(stranger, 'You may have joined twice') && !(await stranger.content()).includes('Teh'), 'and it shows nothing of that account');
 
 // Sign out, fail to sign in, recover, and stay out of other people's things.
 await rescuer.goto(`${base}/desk`);

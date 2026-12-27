@@ -20,7 +20,7 @@ const config: NextConfig = {
         ],
       },
       // Private links must not leak through the Referer header or a search index.
-      ...['/gift/:path*', '/adoption/:path*', '/pay/:path*'].map((source) => ({
+      ...['/gift/:path*', '/adoption/:path*', '/pay/:path*', '/promise/:path*', '/recover/:path*', '/confirm-email/:path*'].map((source) => ({
         source,
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
       })),

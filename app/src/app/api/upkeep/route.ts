@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
+import { sendMail } from '@/lib/mail';
 import { upkeep } from '@/lib/service';
 
 /** The daily job. With CRON_SECRET set, only a caller with it can run the job. Without it, the job runs at most once in 20 hours. */
@@ -16,5 +17,6 @@ export async function GET(request: Request) {
     if (!turn.length) return Response.json({ done: false, reason: 'Already run today' });
   }
   await upkeep();
+  await sendMail();
   return Response.json({ done: true });
 }

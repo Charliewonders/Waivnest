@@ -4,7 +4,8 @@ A pet's fee can be paid in two ways. The rescuer decides which.
 
 | | Promise for one pet | Gift to the fund |
 |---|---|---|
-| Donor pays | Within 7 days after the pet goes home | On the day |
+| Donor pays | 14 to 21 days after the pet goes home | On the day |
+| Most for one pet | RM 350 | RM 350 |
 | Paid to | The rescuer, on the rescuer's own payment page | The organisation that holds the fund |
 | Real money | Yes, as soon as a real rescuer joins and the page is checked | Test money until an organisation holds the fund |
 | Account needed | The rescuer's own | The fund holder's Stripe account |
@@ -13,14 +14,16 @@ A pet's fee can be paid in two ways. The rescuer decides which.
 ## Paid straight to the rescuer
 
 1. The rescuer opens **Your pets > Payment page** and enters the address of their own donation page or payment link, and the name a donor will see on it.
-2. The fund desk checks it at `/admin`. Ask the rescuer through a contact you found yourself, such as the number on their official site, and compare the name with their registration. Donors never see an unchecked page, and a changed page is hidden until it is checked again. The approval counts only for the exact address and name on your screen. **Take down** removes a page at any time, and everyone who has not paid yet owes nothing.
-3. A donor promises the fee of one pet and gets a private link and a payment reference. Nothing is paid.
-4. When the rescuer and the adopter have both confirmed the adoption, the donor's page shows the payment page, the amount and the reference. The rescuer's desk has a button that writes the message to the donor, by WhatsApp or email.
-5. The rescuer marks the money as received, and the public ledger shows it as real money. If it is not paid in 7 days, the ledger says that too.
+2. The fund desk checks it at `/admin`. Ask the rescuer through a contact you found yourself, such as the number on their official site, and compare the name with their registration. The desk asks what you looked at and how you reached them, and does not approve a page without it. Donors never see an unchecked page, and a changed page is hidden until it is checked again. The approval counts only for the exact address and name on your screen. **Take down** removes a page at any time, and everyone who has not paid yet owes nothing.
+3. A donor promises the fee of one pet, up to RM 350, and gets a private page. The rescuer's desk has a button that writes a message to the donor, by WhatsApp or email, with a link. The promise starts when the donor opens the link and confirms. If a mailbox is set up, the site emails the link too. Nothing is paid.
+4. The rescuer and the adopter both confirm the adoption. Then nobody pays for 14 days. If the pet comes back, the promise ends. The desk has to accept the rescuer's first paid adoption, and every later one with a warning sign, under **Adoptions to check**.
+5. After the wait the donor's page shows the payment page, the amount and the reference. The donor pays there and enters the number on the receipt.
+6. The rescuer marks the money as received, and the public ledger shows it as real money. If it is not paid in 7 days, the ledger says that too.
+7. If the rescuer says it did not arrive, the donor can ask for a check. If the rescuer says nothing for 7 days, it goes to the desk by itself. Under **Payments to decide**, ask the donor for the receipt and the rescuer for the account page of that day, compare them and decide.
 
 If the pet is not adopted in 30 days, the promise ends and nobody owes anything. If a home has been chosen but not confirmed, it gets 14 more days, once.
 
-The fund's protections, such as the 14-day wait and the RM 350 limit, do not apply here, because Waivnest has no money to hold back. Instead, nobody is charged automatically: the donor decides to pay, can ask for proof of the adoption first, and can write to the fund desk. One rescuer can have three real promises that are not settled.
+Nobody is charged automatically: the donor decides to pay. One rescuer can have three real promises that are not settled, and none can be added while a payment is being looked into. A rescuer who was wrong twice about money not arriving loses the payment page. [Security](SECURITY.md) lists what these checks cannot stop.
 
 Waivnest does not collect, hold or pass on this money, and it cannot refund it. In Malaysia, a site that only links to a charity's own page is [a grey zone](https://www.rajahtannasia.com/?p=179672) under the guidelines for social fundraising platforms, so ask a lawyer there before promoting it widely. A rescuer who asks the public for donations also needs to be allowed to.
 
@@ -53,6 +56,8 @@ An outside person cannot collect it for them. Stripe does not allow [accepting d
 5. Give RM 20, check the ledger, then refund it in Stripe and check the ledger again.
 
 ### Paying rescuers from the fund
+
+Before the fund covers a rescuer's pets, record who the rescuer is under **Rescuers to check**. A payout can be recorded after 14 days, and only if the adoption is not waiting under **Adoptions to check**.
 
 The fund holder sends each fee by bank transfer and records the bank reference on the fund desk at `/admin`. Waivnest does not send transfers itself.
 

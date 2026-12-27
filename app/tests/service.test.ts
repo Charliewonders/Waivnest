@@ -30,7 +30,7 @@ const open = () => sql`select * from waivnest.covers where status = 'open'`;
 
 beforeEach(async () => {
   await sql.unsafe(`set search_path to waivnest; alter table ledger disable trigger all;
-    truncate promises, gift_uses, payouts, covers, applications, gifts, ledger, sessions, webhook_events, settings, pets, photos, users, rate_limits cascade; alter table ledger enable trigger all; reset search_path`);
+    truncate mails, mail_links, identity_checks, promises, gift_uses, payouts, covers, applications, gifts, ledger, sessions, webhook_events, settings, pets, photos, users, rate_limits cascade; alter table ledger enable trigger all; reset search_path`);
   const rows = await sql<{ id: string }[]>`insert into waivnest.users (email, name, password_hash, recovery_hash) values ('a@example.com', 'Rescuer A', 'x', 'x'), ('b@example.com', 'Rescuer B', 'x', 'x') returning id`;
   rescuer = rows[0]!.id; other = rows[1]!.id;
 });

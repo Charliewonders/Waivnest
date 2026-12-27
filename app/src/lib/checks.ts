@@ -60,6 +60,13 @@ export const payPageForm = z.object({
 
 export const joinForm = z.object({ name: line(80, 'Enter your name or the name of your shelter.'), area: line(60, 'Enter your town or state.'), email, password });
 export const signInForm = z.object({ email, password: z.string().min(1, 'Enter your password.').max(200) });
+export const emailForm = z.object({ email });
+export const newPasswordForm = z.object({ link: z.string().max(100), password });
+export const proofForm = z.object({
+  proof: pick(['registry', 'website', 'call'], 'Choose what you checked.'),
+  lookedAt: line(300, 'Write what you looked at.', 3),
+  reached: line(300, 'Write how you reached them.', 3),
+});
 export const recoverForm = z.object({ email, code: line(40, 'Enter your recovery code.', 20), password });
 
 export const petForm = z.object({

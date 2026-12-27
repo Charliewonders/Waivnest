@@ -1,6 +1,6 @@
 /** Every public page, in light and dark, on four screens: accessibility, sideways scroll, broken pictures, console errors, links. */
 import { axeSource, base, finish, launch, ok, watch } from './lib.mjs';
-const pages = ['/', '/pets', '/pets/miso', '/pets/sago', '/give', '/give?pet=oyen', '/pets/luna', '/promise?pet=luna', '/example-payment', '/ledger', '/how-it-works', '/rescuers', '/estimate', '/help', '/privacy', '/terms', '/join', '/sign-in', '/recover', '/search?q=cat', '/nothing-here'];
+const pages = ['/', '/pets', '/pets/miso', '/pets/sago', '/give', '/give?pet=oyen', '/pets/luna', '/promise?pet=luna', '/example-payment', '/ledger', '/how-it-works', '/rescuers', '/estimate', '/help', '/privacy', '/terms', '/join', '/sign-in', '/recover', '/search?q=cat', '/nothing-here', '/confirm-email/old', '/recover/old'];
 const b = await launch();
 const links = new Set();
 await Promise.all(['light', 'dark'].map(async (colorScheme) => {
@@ -10,6 +10,8 @@ await Promise.all(['light', 'dark'].map(async (colorScheme) => {
     await p.goto(base + path); await p.addScriptTag({ content: axeSource });
     const found = await p.evaluate(() => axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }).then((r) => r.violations.map((v) => `${v.id} (${v.nodes.length}) ${v.nodes[0].target} ${v.nodes[0].failureSummary?.split('\n')[1] ?? ''}`)));
     ok(!found.length, `${colorScheme} ${path} accessibility${found.length ? `: ${found.join('; ')}` : ''}`);
+    const same = await p.$$eval('a[href^="http"]', (as) => as.filter((a) => a.origin !== location.origin && !(a.target === '_blank' && a.relList.contains('noopener'))).map((a) => a.href));
+    if (same.length) ok(false, `${path}: ${same} would leave Waivnest in the same tab`);
     if (colorScheme === 'light') (await p.$$eval('a[href^="/"]', (as) => as.map((a) => a.getAttribute('href').split('#')[0]))).forEach((h) => h && links.add(h));
     for (const width of colorScheme === 'light' ? [320, 390, 768, 1024] : [390]) {
       await p.setViewportSize({ width, height: 800 });

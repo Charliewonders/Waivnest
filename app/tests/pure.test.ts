@@ -4,7 +4,7 @@ import { canPromise, cashNeeded, chooseCovers, reach, type Candidate } from '@/l
 import { coveredChance, improvements, outlook, outlookFromRow, run, type PetFacts } from '@/lib/model';
 import { parseRinggit, rm } from '@/lib/money';
 import { RULES } from '@/lib/rules';
-import { checkSecret, hashSecret, recoveryCode } from '@/lib/tokens';
+import { hashSecret, recoveryCode, saltOf, same } from '@/lib/tokens';
 import parity from './parity.json';
 
 const pet: PetFacts = { species: 'dog', ageMonths: 48, sex: 'male', size: 'medium', coat: 'short', mixed: true, health: 'healthy', vaccinated: true, dewormed: true, sterilised: true, feeSen: 28000, photoCount: 2, storyLength: 100 };
@@ -131,9 +131,10 @@ describe('secrets', () => {
   it('are salted, checked, and never stored as typed', async () => {
     const [a, b] = await Promise.all([hashSecret('correct horse'), hashSecret('correct horse')]);
     expect(a).not.toBe(b); expect(a).not.toContain('correct');
-    expect(await checkSecret('correct horse', a)).toBe(true);
-    expect(await checkSecret('wrong horse', a)).toBe(false);
-    expect(await checkSecret('!', '!')).toBe(false);
+    expect(same(await hashSecret('correct horse', saltOf(a)), a)).toBe(true);
+    expect(same(await hashSecret('wrong horse', saltOf(a)), a)).toBe(false);
+    expect(saltOf('!')).toBeUndefined();
+    expect(same(await hashSecret('!', saltOf('!')), '!')).toBe(false);
   });
   it('recovery codes are long and unlike each other', () => {
     const codes = new Set(Array.from({ length: 200 }, recoveryCode));

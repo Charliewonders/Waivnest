@@ -18,7 +18,7 @@ A gift goes into a fund. The fund opens a **cover** for one pet: a promise to pa
 
 The donor's receipt names the pet that went home with their money. Every gift, cover and payout is a line in a public ledger that anyone can check in their own browser.
 
-Some shelters already have a donation page. For their pets, a donor makes a promise instead: nothing is paid today, and when the pet is home the donor pays the shelter directly. This needs nobody to hold money, so it works with real money now.
+Some shelters already have a donation page. For their pets, a donor makes a promise instead: nothing is paid today, and once the pet has been home for 14 days the donor pays the shelter directly. This needs nobody to hold money, so it works with real money now.
 
 ## Why it needs a model
 
@@ -52,13 +52,13 @@ The trained model is a small file of numbers. The website runs it directly, and 
 
 **For an adopter:** ask for a pet without an account. A private page says whether the fee is covered.
 
-**For the fund holder:** a desk to check listings, record payouts and answer messages.
+**For the fund holder:** a desk to check rescuers, listings and adoptions, settle payment disputes, and record payouts.
 
 The site works on a phone, in light and dark, from the keyboard and with a screen reader.
 
 ## Real money
 
-**Paid directly.** A rescuer adds their own payment page, and a person checks it. The donor promises, the pet goes home, the donor pays there with a reference, and the rescuer confirms. Waivnest never holds the money. A donor can break a promise, so the ledger shows the promises that were not kept as well as those that were. No real rescuer has joined yet, and the pets on the site are examples.
+**Paid directly.** A rescuer adds their own payment page, and a person checks who they are. The donor promises and confirms from their own phone or email. The pet goes home, 14 days pass, the donor pays there, and the rescuer confirms. Waivnest never holds the money. A donor can break a promise, so the ledger shows the promises that were not kept as well as those that were. No real rescuer has joined yet, and the pets on the site are examples.
 
 **Through the fund.** The site has a working test checkout, so judges can try everything without a card. It is also connected to Stripe, with signed messages, refunds, and bank disputes. A live key turns on cards, FPX and GrabPay.
 
@@ -89,7 +89,7 @@ PetFinder.my already has the listings, the rescuers and a record of adoptions. A
 - The listings are years old and the model needs recent ones before real money depends on it.
 - The model does not see temper or the photo itself.
 - Nothing can force a donor to keep a promise.
-- A dishonest rescuer could report a false adoption. Listings are checked by a person and both sides confirm. In the fund, payouts wait 14 days and covers are capped, and real money needs an identity check. When a donor pays directly, only the check of the rescuer's payment page and the donor's own judgment stand in the way.
+- A rescuer and a friend could report a false adoption. A person checks each rescuer, their first paid adoption and every later one with a warning sign. Money waits 14 days and stops at RM 350 for one pet. This keeps a loss small but cannot rule it out.
 - A low chance is a reason to help a pet first. It says nothing about how good a companion it would be.
 
 **Site:** https://waivnest.vercel.app

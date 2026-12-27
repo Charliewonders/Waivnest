@@ -14,6 +14,7 @@ end $$;
 grant usage on schema waivnest to waivnest_app;
 grant select, insert, update, delete on all tables in schema waivnest to waivnest_app;
 revoke update, delete on waivnest.ledger from waivnest_app;
+revoke update, delete on waivnest.identity_checks from waivnest_app;
 revoke all on waivnest.migrations from waivnest_app;
 grant execute on all functions in schema waivnest to waivnest_app;
 grant usage, select on all sequences in schema waivnest to waivnest_app;

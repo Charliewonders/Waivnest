@@ -9,9 +9,10 @@ const homes = ['Klang Valley Foster Home', 'Hillside Rescue', 'Seaside Cat House
 const owners = [];
 for (const [i, name] of homes.entries()) {
   // "!" can never match a password, so nobody can sign in to these example accounts.
-  const [u] = await sql`insert into waivnest.users (email, name, area, password_hash, recovery_hash)
-    values (${`example-${i + 1}@waivnest.invalid`}, ${`${name} (example)`}, '', '!', '!')
-    on conflict (email) do update set name = excluded.name returning id`;
+  const email = `example-${i + 1}@waivnest.invalid`;
+  const [old] = await sql`select id from waivnest.users where email = ${email} order by created_at limit 1`;
+  const [u] = old ? [old] : await sql`insert into waivnest.users (email, name, area, password_hash, recovery_hash)
+    values (${email}, ${`${name} (example)`}, '', '!', '!') returning id`;
   // One example rescuer is paid directly, so visitors can try a promise as well as a gift.
   if (i === 1) await sql`update waivnest.users set pay_name = ${name}, pay_url = '/example-payment', pay_checked_at = coalesce(pay_checked_at, now()) where id = ${u.id}`;
   owners.push(u.id);

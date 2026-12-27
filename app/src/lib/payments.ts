@@ -53,6 +53,12 @@ export async function openCheckout(gift: { id: string; token: string; amountSen:
   return session.url;
 }
 
+/** The address of a payment page that was opened earlier, while it can still be paid. */
+export async function checkoutUrl(sessionId: string): Promise<string | null> {
+  const session = await stripe().checkout.sessions.retrieve(sessionId);
+  return session.status === 'expired' ? null : session.url;
+}
+
 async function apply(session: Stripe.Checkout.Session): Promise<void> {
   const id = session.metadata?.gift;
   if (!id || session.payment_status !== 'paid') return;

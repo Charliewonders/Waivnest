@@ -2,17 +2,19 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { join, recover, requireAdmin, requireUser, signIn, signOut } from '@/lib/auth';
-import { applyForm, check, giftForm, joinForm, messageForm, payPageForm, petForm, promiseForm, recoverForm, signInForm, type FormState } from '@/lib/checks';
+import { after } from 'next/server';
+import { askForLink, confirmEmail, join, recover, recoverByLink, requireAdmin, requireUser, sendConfirmation, signIn, signOut } from '@/lib/auth';
+import { applyForm, check, emailForm, giftForm, joinForm, messageForm, newPasswordForm, payPageForm, proofForm, petForm, promiseForm, recoverForm, signInForm, type FormState } from '@/lib/checks';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
-import { limit } from '@/lib/limits';
+import { limit, visitorOrNone } from '@/lib/limits';
+import { mailOn, sendMail, tell } from '@/lib/mail';
 import { improvements, patterns, percent, type Change } from '@/lib/model';
 import { openCheckout } from '@/lib/payments';
 import { savePhoto } from '@/lib/photos';
 import { facts, ownPet, score } from '@/lib/pets';
-import { answerPromise, letters, makePromise, savePayPage, saidPaid, takeBack, type Answer } from '@/lib/promises';
-import { apply, approve, approvePayPage, cancelPayout, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, playEnding, Problem, receiveGift, recordPayout, releaseHome, turnDown, turnDownPayPage } from '@/lib/service';
+import { answerCheck, answerPromise, askToLook, letters, makePromise, savePayPage, saidPaid, takeBack, type Answer } from '@/lib/promises';
+import { apply, approve, approvePayPage, cameBack, cancelPayout, checkIdentity, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, decidePayment, judge, notWithMe, playEnding, Problem, receiveGift, recordPayout, releaseHome, turnDown, turnDownPayPage } from '@/lib/service';
 import { RULES } from '@/lib/rules';
 import { token } from '@/lib/tokens';
 import { z } from 'zod';
@@ -22,7 +24,9 @@ const TROUBLE = 'Something went wrong on our side and nothing was changed. Try a
 /** Turns expected problems into a sentence on the page and hides everything else. */
 async function attempt<T>(work: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; problem: string }> {
   try {
-    return { ok: true, value: await work() };
+    const value = await work();
+    if (mailOn()) after(() => sendMail().catch(console.error));
+    return { ok: true, value };
   } catch (e) {
     if (e instanceof Problem) return { ok: false, problem: e.message };
     console.error(e);
@@ -51,7 +55,8 @@ export async function give(_: FormState, data: FormData): Promise<FormState> {
     const gift = await createGift({ amountSen: form.value.amount, petId: form.value.pet, donorName: form.value.name, utm: tags(form.value.utm) });
     if (gift.provider === 'test') return `/pay/${gift.token}`;
     const [pet] = form.value.pet ? await db()<{ name: string }[]>`select name from waivnest.pets where id = ${form.value.pet}` : [];
-    return openCheckout({ ...gift, amountSen: form.value.amount, petName: pet?.name ?? null });
+    await openCheckout({ ...gift, amountSen: form.value.amount, petName: pet?.name ?? null });
+    return `/pay/${gift.token}`; // Stripe's page opens from there, in a tab of its own
   });
   if (!done.ok) return { problem: done.problem, values: { amount: String(data.get('amount') ?? ''), name: form.value.name } };
   redirect(done.value);
@@ -85,7 +90,8 @@ export async function promiseStep(_: FormState, data: FormData): Promise<FormSta
   const link = String(data.get('link') ?? '');
   const done = await attempt(async () => {
     await limit('promise-step', 30, 3600);
-    if (data.get('step') === 'paid') { await saidPaid(link); return 'Thank you.'; }
+    if (data.get('step') === 'paid') { await saidPaid(link, String(data.get('receipt') ?? '').trim()); return 'Thank you.'; }
+    if (data.get('step') === 'look') { await askToLook(link); return 'We are looking into it.'; }
     await takeBack(link);
     return 'The promise is taken back.';
   });
@@ -93,11 +99,19 @@ export async function promiseStep(_: FormState, data: FormData): Promise<FormSta
   return done.ok ? { done: done.value } : { problem: done.problem };
 }
 
+export async function confirmPromise(_: FormState, data: FormData): Promise<FormState> {
+  const done = await attempt(async () => { await limit('promise-step', 30, 3600); return answerCheck(String(data.get('check') ?? '')); });
+  if (!done.ok) return { problem: done.problem };
+  revalidatePath('/', 'layout');
+  redirect(`/promise/${done.value}`);
+}
+
 export async function payPage(_: FormState, data: FormData): Promise<FormState> {
   const user = await requireUser();
   const form = check(payPageForm, data);
   if (!form.ok) return form.state;
-  const done = await attempt(async () => { await limit('pay-page', 10, 3600, user.id); await savePayPage(user.id, form.value); });
+  const done = await attempt(async () => { await limit('pay-page', 10, 3600, user.id); await savePayPage(user.id, form.value);
+    await tell(db(), 'desk', 'A payment page to check', [`${user.name} added or changed a payment page. Check it here: ${env.siteUrl}/admin`]); });
   revalidatePath('/', 'layout');
   return done.ok ? { done: 'Saved. We check the page before donors see it.' } : { problem: done.problem, values: { name: form.value.name, url: form.value.url } };
 }
@@ -108,23 +122,26 @@ export async function askToAdopt(_: FormState, data: FormData): Promise<FormStat
   const done = await attempt(async () => {
     await limit('apply', 8, 3600);
     const { pet, ...rest } = form.value;
-    return apply({ petId: pet, ...rest });
+    return apply({ petId: pet, ...rest, from: await visitorOrNone() });
   });
   if (!done.ok) return { problem: done.problem };
   redirect(`/adoption/${done.value}`);
 }
 
 export async function adopterConfirms(_: FormState, data: FormData): Promise<FormState> {
-  const done = await attempt(() => confirmAsAdopter(String(data.get('link') ?? '')));
+  const link = String(data.get('link') ?? ''), back = data.get('step') === 'back';
+  const done = await attempt(async () => { if (back) { await notWithMe(link); return true; } return confirmAsAdopter(link, await visitorOrNone()); });
   revalidatePath('/', 'layout');
+  if (done.ok && back) return { done: 'Thank you. The adoption is undone and nobody is paid.' };
   return done.ok ? { done: done.value ? 'The adoption is complete.' : 'Thank you. The rescuer confirms next.' } : { problem: done.problem };
 }
 
 export async function joinAction(_: FormState, data: FormData): Promise<FormState> {
   const form = check(joinForm, data);
   if (!form.ok) return form.state;
-  const done = await attempt(async () => { await limit('join', 6, 3600); return join(form.value); });
+  const done = await attempt(async () => { await limit('join', 6, 3600); await limit('sign-in-account', 30, 900, form.value.email); return join(form.value); });
   if (!done.ok) return { problem: done.problem, values: { name: form.value.name, area: form.value.area, email: form.value.email } };
+  if (!done.value) redirect('/desk'); // this email and password already belong to an account
   return { done: done.value };
 }
 
@@ -149,6 +166,36 @@ export async function recoverAction(_: FormState, data: FormData): Promise<FormS
     return recover(form.value.email, form.value.code, form.value.password);
   });
   return done.ok ? { done: done.value } : { problem: done.problem, values: { email: form.value.email } };
+}
+
+/** Says the same whether or not the email has an account, and takes the same time, because the work happens afterwards. */
+export async function emailLink(_: FormState, data: FormData): Promise<FormState> {
+  const form = check(emailForm, data);
+  if (!form.ok) return form.state;
+  const { email } = form.value;
+  const done = await attempt(async () => { await limit('email-link', 5, 3600); await limit('email-link-to', 3, 3600, email); });
+  if (!done.ok) return { problem: done.problem, values: { email } };
+  if (mailOn()) after(() => askForLink(email).then(sendMail).catch(console.error));
+  return { done: 'If this email has an account, a link is on its way. It works for one hour.' };
+}
+
+export async function recoverLinkAction(_: FormState, data: FormData): Promise<FormState> {
+  const form = check(newPasswordForm, data);
+  if (!form.ok) return form.state;
+  const done = await attempt(async () => { await limit('recover', 5, 3600); return recoverByLink(form.value.link, form.value.password); });
+  return done.ok ? { done: done.value } : { problem: done.problem };
+}
+
+export async function emailStep(_: FormState, data: FormData): Promise<FormState> {
+  const done = await attempt(async () => {
+    if (data.get('step') === 'confirm') { await limit('confirm-email', 20, 3600); await confirmEmail(String(data.get('link') ?? '')); return 'Your email is confirmed. News about your pets now goes there.'; }
+    const user = await requireUser();
+    await limit('confirm-send', 3, 3600, user.id);
+    await sendConfirmation(user);
+    return 'Sent. Look in your spam folder too.';
+  });
+  if (done.ok) revalidatePath('/desk');
+  return done.ok ? { done: done.value } : { problem: done.problem };
 }
 
 export async function signOutAction(): Promise<void> {
@@ -190,6 +237,7 @@ export async function savePet(_: FormState, data: FormData): Promise<FormState> 
     const code = letters(6);
     const slug = `${v.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pet'}-${token(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
     const [pet] = await db()<{ id: string }[]>`insert into waivnest.pets ${db()({ ...scored, code, slug, owner_id: user.id })} returning id`;
+    await tell(db(), 'desk', 'A listing to check', [`${user.name} listed ${v.name}. Check it here: ${env.siteUrl}/admin`]);
     return pet!.id;
   });
   if (!done.ok) return { problem: done.problem };
@@ -203,14 +251,15 @@ export async function deskAction(_: FormState, data: FormData): Promise<FormStat
     const id = uuid(data.get('id'));
     if (step === 'choose') { await chooseHome(user.id, id); return 'Home chosen. Confirm here once the pet has gone home.'; }
     if (step === 'release') { await releaseHome(user.id, id); return 'The pet is back on the list.'; }
-    if (step === 'confirm') return (await confirmAsRescuer(user.id, id)) ? 'The adoption is complete.' : 'Confirmed. The adopter confirms next, from their own link.';
+    if (step === 'confirm') return (await confirmAsRescuer(user.id, id, await visitorOrNone())) ? 'The adoption is complete.' : 'Confirmed. The adopter confirms next, from their own link.';
+    if (step === 'returned') { await cameBack(user.id, id); return 'The pet is back on the list, and nobody owes anything.'; }
     if (step === 'withdraw') {
       const [row] = await db()`update waivnest.pets p set status = 'withdrawn' where id = ${id} and owner_id = ${user.id} and status = 'listed'
         and not exists (select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'open') and not exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status = 'open') returning id`;
       if (!row) throw new Problem('A pet whose fee is covered, or with a chosen home, cannot be removed yet.');
       return 'removed';
     }
-    if (step === 'received' || step === 'not-received' || step === 'decline' || step === 'returned') return answerPromise(user.id, id, step satisfies Answer);
+    if (step === 'received' || step === 'not-received' || step === 'decline') return answerPromise(user.id, id, step satisfies Answer);
     throw new Problem('That step is not available.');
   });
   if (done.ok && done.value === 'removed') redirect('/desk');
@@ -219,10 +268,15 @@ export async function deskAction(_: FormState, data: FormData): Promise<FormStat
 }
 
 export async function adminAction(_: FormState, data: FormData): Promise<FormState> {
-  await requireAdmin();
+  const desk = await requireAdmin();
   const step = String(data.get('step'));
+  const proof = step === 'pay-page' || step === 'identity' ? check(proofForm, data) : null;
+  if (proof && !proof.ok) return { problem: Object.values(proof.state.errors!)[0] };
   const done = await attempt(async () => {
     const id = uuid(data.get('id'));
+    if (step === 'identity') { await checkIdentity(id, { by: desk.id, ...proof!.value }); return 'Written down. This rescuer can now be paid by the fund.'; }
+    if (step === 'real' || step === 'false') { await judge(id, step === 'real', desk.id); return step === 'real' ? 'The money can move once the wait is over.' : 'The adoption is undone and nobody is paid.'; }
+    if (step === 'arrived' || step === 'not-arrived') return decidePayment(id, step === 'arrived' ? 'paid' : 'unpaid');
     if (step === 'approve') { await approve(id); return 'Listing approved.'; }
     if (step === 'reject') { await turnDown(id); return 'Listing turned down.'; }
     if (step === 'pay') {
@@ -232,7 +286,7 @@ export async function adminAction(_: FormState, data: FormData): Promise<FormSta
       return 'Payout recorded in the ledger.';
     }
     if (step === 'cancel') { await cancelPayout(id); return 'Payout cancelled and the pet is listed again.'; }
-    if (step === 'pay-page') { await approvePayPage(id, { url: String(data.get('url') ?? ''), name: String(data.get('name') ?? '') }); return 'Donors can now pay this rescuer directly.'; }
+    if (step === 'pay-page') { await approvePayPage(id, { url: String(data.get('url') ?? ''), name: String(data.get('name') ?? '') }, { by: desk.id, ...proof!.value }); return 'Donors can now pay this rescuer directly.'; }
     if (step === 'no-pay-page') { await turnDownPayPage(id); return 'Payment page taken down.'; }
     if (step === 'answered') { await db()`update waivnest.messages set handled = true where id = ${id}`; return 'Marked as answered.'; }
     throw new Problem('That step is not available.');
@@ -256,6 +310,7 @@ export async function sendMessage(_: FormState, data: FormData): Promise<FormSta
   const done = await attempt(async () => {
     await limit('message', 5, 3600);
     await db()`insert into waivnest.messages ${db()(form.value)}`;
+    await tell(db(), 'desk', 'A message on Waivnest', [`Somebody wrote through the Help page. Read it here: ${env.siteUrl}/admin`]);
   });
   return done.ok ? { done: 'Your message has been saved for the fund team.' } : { problem: done.problem };
 }

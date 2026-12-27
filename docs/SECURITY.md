@@ -6,28 +6,35 @@
 |---|---|
 | Fake payments | Only Stripe's signed messages count. Amount, currency and session must match the gift. |
 | Paying twice | One lock around every money change, and database rules for one open cover per pet and one payout per cover. |
+| A rescuer who is not who they say | Before a payment page is approved, or the fund pays anyone, a person at the desk has to write down what shows who the rescuer is, what they looked at and how they reached them. The site refuses both without it. These notes can only be added to. |
 | A false payment page | Donors see a rescuer's payment page only after a person has checked it. The approval counts only for the exact address that was on the checker's screen, any change hides it again, and the desk can take a page down at once. Only full https addresses are taken, and known short links are refused. |
-| A donor who only says they paid | A promise counts as paid when the rescuer says the money arrived. Example pets never count as real. |
+| A false adoption | The adopter and the rescuer both confirm it. The money waits 14 days, in the fund and for fees paid straight to the rescuer. A person at the desk has to accept each rescuer's first paid adoption, and every one with a warning sign: the adopter's contact matches the rescuer's or the donor's, the same person has adopted there before, or both sides used the same internet address. During the wait the adopter can say that the pet is not there, and that alone stops the money. |
+| A large loss | One fee is RM 350 at most, by gift or by promise. One rescuer can have three real promises that are not settled. |
+| A promise made as a joke | A promise for a real pet counts only after the donor has opened a link sent to the phone or email they gave. Until then it holds no pet and is not in the ledger. It is dropped after 3 days. |
+| A donor who only says they paid | A real payment needs the number on the donor's receipt, and counts when the rescuer says it arrived. Example pets never count as real. |
+| A rescuer who says the money never arrived | The donor can ask the desk to look, and a rescuer who stays silent for 7 days is sent there too. New promises to that rescuer stop until a person has compared the receipt with the account. A rescuer who is wrong twice loses the payment page. |
+| Finding out who has an account | The sign-up form, the sign-in form and the password email answer the same for an email that is in use and one that is not, and take the same time. Two accounts may share an email, and only the one that opens the link in its mailbox is confirmed. |
 | Seeing other people's pets or requests | Every query on the rescuer desk is tied to the signed-in account. |
 | Stolen passwords | Stored with scrypt. Sessions are stored as hashes, last 14 days, and end when the password is reset. |
 | Guessing | Limits per visitor and per account. The visitor's address is stored only as a keyed hash. |
+| A made-up visitor address | On Vercel only Vercel's own header is read. On another host `x-forwarded-for` is ignored until `TRUSTED_PROXIES` says how many of your own proxies stand in front, and then only the part they wrote is read. |
+| A lost password and recovery code | With a mailbox set up, a link by email sets a new password. It works once, for one hour. |
 | Script injection | A strict content policy with a new one-time code for each page. No script from another site. |
 | Harmful uploads | Only JPG, PNG and WebP, decoded and redrawn on the server. Location data is removed. |
 | Forms sent from other sites | Next.js origin check and same-site cookies. |
 | A stolen database password | None is stored with the website. Vercel signs a short-lived token that names the running project, and the database gives the password only to that project's live version. The website's database role cannot change tables or edit the ledger. |
 | Public database access | Tables sit in their own schema with row level security on and no public rights. |
 
-`npm run test:e2e` tries many of these from outside, in `app/e2e/security.mjs`.
+`app/tests/safety.test.ts` has a test for each of these. `npm run test:e2e` tries many of them from outside, in `app/e2e/security.mjs`.
 
 ## What is left
 
-- There is no email yet, so a rescuer who loses both the password and the recovery code needs the fund holder's help. No email also means that new requests show only on the desk.
-- A dishonest rescuer could confirm a false adoption with a friend. New listings are checked by a person. In the fund, payouts wait 14 days, covers stop at RM 350, and one rescuer can have three from shared money. Real money in the fund also needs an identity check of each rescuer before the first payout.
-- For fees paid straight to the rescuer there is no waiting period and no RM 350 limit, because Waivnest holds no money. The donor chooses whether to pay and can ask for proof first. A rescuer can have three real promises that are not settled. The person at the desk has to check who the rescuer is before approving the payment page. The software cannot do that.
-- A donor's phone number or email is not verified, so a promise can be a joke. The rescuer is asked to write to the donor at once and can close the promise. One contact can hold three.
-- A rescuer could say that money never arrived. The donor has the reference and their own payment receipt.
-- The sign-up form says when an email already has an account. It is limited to six tries an hour.
-- Limits by visitor rely on the address given by Vercel. On other hosts, set the proxy so that visitors cannot send their own `x-forwarded-for`.
+- **Email needs a mailbox.** The site can send new requests, promises and password links by email, but only after the owner has put in the address and app password of a mailbox, as [How it is built](HOW-IT-IS-BUILT.md#email) describes. Until then a rescuer who loses both the password and the recovery code has to write to the desk, and new requests show only on the desk.
+- **Two people who lie together can still get past us.** A rescuer and a friend with different phones, addresses and contacts can confirm a false adoption, and after the first one a careful pair may show no warning sign. The wait, the limit of RM 350, the three open promises and the person at the desk keep the loss small. They do not make it impossible.
+- **A person decides a payment dispute.** The software collects the receipt number and both answers. It cannot see a bank account, so the decision is as good as the check.
+- **An answered link shows that a contact works, not who the person is.** It also cannot make a donor pay.
+- **If the rescuer sends the link by WhatsApp, the rescuer has seen it.** A dishonest rescuer could press it for the donor and hold up their own pet. They gain nothing by it, because the money still needs the donor.
+- **No outside company has tested the site yet.** The checks above are our own.
 
 ## Reporting a problem
 

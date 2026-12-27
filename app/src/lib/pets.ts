@@ -16,7 +16,7 @@ export interface Pet {
   direct: boolean;
   /** Money from the fund may cover this pet. */
   fund: boolean;
-  promise_until: Date | null; marked: boolean;
+  promise_until: Date | null; promise_sen: number | null; marked: boolean;
   rescuer: string; cover_sen: number | null; cover_until: Date | null;
 }
 
@@ -24,7 +24,7 @@ const columns = () => db()`
   p.id, p.code, p.slug, p.owner_id, p.name, p.species, p.age_months, p.sex, p.size, p.coat, p.mixed, p.health, p.vaccinated, p.dewormed,
   p.sterilised, p.fee_sen, p.photo_count, p.story, p.area, p.photo_ids, p.photo_path, p.photo_alt, p.photo_credit, p.photo_focus, p.sample,
   p.review, p.status, p.p30, p.p30_covered, p.p100, p.listed_at, p.adopted_at, case when c.id is null then coalesce(n.named_sen, 0) else 0 end as named_sen, u.name as rescuer, c.amount_sen as cover_sen, c.expires_at as cover_until,
-  ${DIRECT(db())} as direct, ${byFund(db())} as fund, r.expires_at as promise_until,
+  ${DIRECT(db())} as direct, ${byFund(db())} as fund, r.expires_at as promise_until, r.amount_sen as promise_sen,
   p.sample and exists (select 1 from waivnest.pets x where not x.sample and x.review = 'approved' and x.status in ('listed', 'chosen', 'adopted')) as marked`;
 const source = () => db()`
   waivnest.pets p join waivnest.users u on u.id = p.owner_id left join waivnest.covers c on c.pet_id = p.id and c.status = 'open'

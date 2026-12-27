@@ -60,15 +60,15 @@ export function Submit({ children, icon, compact, plain, busy }: { children: Rea
 
 interface FieldProps {
   name: string; label: string; state: FormState; hint?: string; type?: string; value?: string | number; autoComplete?: string; inputMode?: 'numeric' | 'decimal' | 'email' | 'tel';
-  options?: readonly (readonly [string, string])[]; rows?: number; maxLength?: number; accept?: string; multiple?: boolean;
+  options?: readonly (readonly [string, string])[]; rows?: number; maxLength?: number; minLength?: number; required?: boolean; accept?: string; multiple?: boolean;
 }
 
 /** A labelled text box, long text box, list or file picker. */
-export function Field({ name, label, state, hint, type = 'text', value, options, rows, ...rest }: FieldProps) {
+export function Field({ name, label, state, hint, type = 'text', value, options, rows, required, ...rest }: FieldProps) {
   const id = useId();
   const error = state.errors?.[name];
   const about = [hint && `${id}-h`, error && `${id}-e`].filter(Boolean).join(' ') || undefined;
-  const shared = { id, name, className: 'input', 'aria-invalid': error ? true : undefined, 'aria-describedby': about, defaultValue: state.values?.[name] ?? value };
+  const shared = { id, name, required, className: 'input', 'aria-invalid': error ? true : undefined, 'aria-describedby': about, defaultValue: state.values?.[name] ?? value };
   return (
     <div className="control" key={state.values?.[name]}>
       <label htmlFor={id}>{label}</label>

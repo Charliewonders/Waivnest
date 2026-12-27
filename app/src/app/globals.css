@@ -226,6 +226,8 @@ select.input { appearance: none; padding-right: 44px; background-image: url("dat
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 18px 0; border-bottom: 1px solid var(--line); text-decoration: none; align-items: baseline; }
 a.row { transition: padding 0.25s var(--ease), background-color 0.2s; }
 a.row:hover { background: var(--field); padding-inline: 14px; }
+.long { overflow-wrap: anywhere; }
+.row.one { grid-template-columns: minmax(0, 1fr); }
 .row .end { text-align: right; font-weight: 700; }
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 32px; }
 .facts dt { color: var(--muted); }

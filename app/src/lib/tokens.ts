@@ -18,15 +18,14 @@ const COST = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const derive = (text: string, salt: Buffer): Promise<Buffer> =>
   new Promise((ok, no) => scrypt(text.normalize('NFKC'), salt, 32, COST, (e, k) => (e ? no(e) : ok(k))));
 
-export async function hashSecret(text: string): Promise<string> {
-  const salt = randomBytes(16);
+export async function hashSecret(text: string, salt: Buffer = randomBytes(16)): Promise<string> {
   return `${salt.toString('base64')}.${(await derive(text, salt)).toString('base64')}`;
 }
 
-export async function checkSecret(text: string, stored: string): Promise<boolean> {
-  const [salt, key] = stored.split('.');
-  if (!salt || !key) return false;
-  const want = Buffer.from(key, 'base64');
-  const got = await derive(text, Buffer.from(salt, 'base64'));
-  return want.length === got.length && timingSafeEqual(want, got);
-}
+export const saltOf = (stored: string | undefined): Buffer | undefined => {
+  const [salt, key] = (stored ?? '').split('.');
+  return salt && key ? Buffer.from(salt, 'base64') : undefined;
+};
+
+/** Compares two stored forms made with the same salt. */
+export const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
