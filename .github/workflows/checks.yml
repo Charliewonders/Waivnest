@@ -31,6 +31,7 @@ jobs:
       - name: Walk the site in a browser
         run: |
           npx playwright-core install --with-deps chromium
-          (npm start > /tmp/web.log 2>&1 &)
+          (node e2e/beacon.mjs &)
+          (BEACON_TEST_HOST=http://localhost:3999 npm start > /tmp/web.log 2>&1 &)
           timeout 60 bash -c 'until curl -sf localhost:3000/api/health; do sleep 1; done'
           npm run test:e2e

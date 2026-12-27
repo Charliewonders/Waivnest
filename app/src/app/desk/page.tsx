@@ -4,10 +4,13 @@ import { z } from 'zod';
 import { deskAction, emailStep, signOutAction } from '@/app/actions';
 import { Form } from '@/components/Form';
 import { Icon } from '@/components/Icon';
+import { DeskTrial } from '@/components/Trial';
 import { requireUser } from '@/lib/auth';
 import { mailOn } from '@/lib/mail';
 import { rm } from '@/lib/money';
 import { ownPet, ownPets, type Pet } from '@/lib/pets';
+import { freshen } from '@/lib/service';
+import { matches, ownPairs } from '@/lib/trial';
 
 export const metadata: Metadata = { title: 'Your pets', robots: { index: false } };
 
@@ -17,7 +20,8 @@ const state = (p: Pet & { requests: number }): string =>
 
 export default async function Desk({ searchParams }: PageProps<'/desk'>) {
   const user = await requireUser();
-  const pets = await ownPets(user.id);
+  await freshen().catch(console.error);
+  const [pets, pairs, free] = await Promise.all([ownPets(user.id), ownPairs(user.id), matches(user.id)]);
   const gone = z.uuid().safeParse((await searchParams).removed);
   const removed = gone.success ? await ownPet(user.id, gone.data) : null;
   return (
@@ -33,6 +37,7 @@ export default async function Desk({ searchParams }: PageProps<'/desk'>) {
           <Link className="row" key={p.id} href={`/desk/${p.id}`}><span><span className="strong">{p.name}</span><br /><span className="muted small">{state(p)}</span></span>
             <span className="end">{p.promise_until ? `${rm(p.promise_sen!)} promised` : p.cover_sen ? `${rm(p.cover_sen)} covered` : p.fee_sen ? rm(p.fee_sen) : 'No fee'}</span></Link>))}</div>
       ) : <p className="empty">You have not listed a pet yet. <Link href="/desk/new">List your first one</Link>.<br /><span className="small">Looking for pets you listed before? You may have joined twice. Sign out, then use your earlier password.</span></p>}
+      {pets.length > 1 && <DeskTrial pairs={pairs} free={free} />}
       <form action={signOutAction} className="split"><p className="muted">Signed in as {user.email}</p><button className="button plain compact" type="submit">Sign out</button></form>
     </div>
   );

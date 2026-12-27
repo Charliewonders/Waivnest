@@ -2,6 +2,8 @@
 
 **The idea.** A price tag that turns into a name tag. It hangs in the hero, swings with the pointer and turns over from "RM 280 to adopt" to "Oyen goes home". With reduced motion it hangs still. Without WebGL a flat tag takes its place.
 
+**The same tag draws.** On the trial page one tag hangs between two pets. It swings while a random number is on its way, and comes to rest on the pet that is picked.
+
 **Colour has a job.** Rose means a fee is still needed. Green means it is covered. Red means an error or a shortfall. The main button takes the strongest colour of the theme. Charts, steps and everything else are neutral.
 
 **One typeface, five sizes.** Schibsted Grotesk at 14, 17 and 22 pixels, and two heading sizes that grow with the screen.

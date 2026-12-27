@@ -1,5 +1,6 @@
 import 'server-only';
 import { DAY } from './dates';
+import { roundAt, timeOf, BEACON } from './draw';
 import { db, withFund, type Tx } from './db';
 import { env } from './env';
 import { write } from './ledger';
@@ -20,8 +21,15 @@ type Sql = Tx | ReturnType<typeof db>;
 export const DIRECT = (sql: Sql) => sql`(u.pay_checked_at is not null and u.pay_url <> '')`;
 
 /** Still running. A rescuer can have only a few of these at a time. A missed one does not count, or donors who never pay could lock an honest rescuer out. */
-const RUNNING = ['open', 'home', 'due', 'sent', 'asked'];
+const RUNNING = ['draw', 'open', 'home', 'due', 'sent', 'asked'];
 export interface OpenPromise { id: string; code: string; amount_sen: number; pet: string; sample: boolean }
+
+/**
+ * Is this pet kept out of ordinary covers and promises by the trial? Yes while its pair waits for a
+ * donor or the draw, and for 30 days when the other pet was picked. Expects the pet as `p`.
+ */
+export const HELD_BACK = (sql: Sql) => sql`exists (select 1 from waivnest.trial_pairs t where p.id in (t.first_pet, t.second_pet)
+  and (t.status in ('open', 'sealed') or (t.status = 'drawn' and t.closes_at > now() and p.id <> case when t.picked = 1 then t.first_pet else t.second_pet end)))`;
 
 const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const letters = (n: number): string => Array.from(crypto.getRandomValues(new Uint32Array(n)), (v) => alphabet[v % alphabet.length]).join('');
@@ -40,7 +48,7 @@ async function full(tx: Tx, petId: string): Promise<string | null> {
 
 /** Counts only promises the donor has answered for, so nobody can use up somebody else's by typing their number. */
 async function tooMany(tx: Tx, contact: string): Promise<string | null> {
-  const [mine] = await tx<{ n: number }[]>`select count(*)::int as n from waivnest.promises r join waivnest.pets p on p.id = r.pet_id where r.contact = ${contact} and r.status in ('open', 'home', 'due', 'asked', 'missed') and not p.sample`;
+  const [mine] = await tx<{ n: number }[]>`select count(*)::int as n from waivnest.promises r join waivnest.pets p on p.id = r.pet_id where r.contact = ${contact} and r.status in ('draw', 'open', 'home', 'due', 'asked', 'missed') and not p.sample`;
   return mine!.n >= RULES.maxOpenPromises ? `You have ${mine!.n} promises waiting. Keep one of them before you make another.` : null;
 }
 
@@ -54,7 +62,7 @@ export const makePromise = (input: { petId: string; name: string; contact: strin
     const [pet] = await tx<{ name: string; fee_sen: number; sample: boolean; taken: boolean; owner_id: string; rescuer: string }[]>`
       select p.name, p.fee_sen, p.sample, p.owner_id, u.name as rescuer, exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status = 'open') as taken
       from waivnest.pets p join waivnest.users u on u.id = p.owner_id
-      where p.id = ${input.petId} and p.status in ('listed', 'chosen') and p.review = 'approved' and p.fee_sen > 0 and ${DIRECT(tx)} and (${!env.live} or not p.sample) for update of p`;
+      where p.id = ${input.petId} and p.status in ('listed', 'chosen') and p.review = 'approved' and p.fee_sen > 0 and ${DIRECT(tx)} and not ${HELD_BACK(tx)} and (${!env.live} or not p.sample) for update of p`;
     if (!pet) throw new Problem('This pet does not need a promise any more. Reload the page to see the latest.');
     if (pet.taken) throw new Problem(`Somebody has already promised ${pet.name}’s fee.`);
     if (!pet.sample) {
@@ -74,6 +82,39 @@ export const makePromise = (input: { petId: string; name: string; contact: strin
     return row!.token;
   });
 
+/**
+ * One promised fee for two pets of the trial. The donor does not choose: after they have answered the
+ * message, a public random number picks the pet. Until then the promise is noted under the first pet.
+ */
+export const makePairPromise = (input: { pair: string; name: string; contact: string; from?: string }): Promise<string> =>
+  withFund(async (tx) => {
+    const [t] = await tx<{ id: string; first_pet: string; first: string; second: string; sum: number; owner_id: string; rescuer: string }[]>`
+      select t.id, t.first_pet, a.name as first, b.name as second, greatest(a.fee_sen, b.fee_sen) as sum, t.owner_id, u.name as rescuer
+      from waivnest.trial_pairs t join waivnest.pets a on a.id = t.first_pet join waivnest.pets b on b.id = t.second_pet join waivnest.users u on u.id = t.owner_id
+      where t.code = ${input.pair} and t.status = 'open' and a.status = 'listed' and b.status = 'listed' and a.review = 'approved' and b.review = 'approved' and ${DIRECT(tx)} for update of t`;
+    if (!t) throw new Problem('This pair does not need a promise any more. Reload the page to see the latest.');
+    const no = (await tooMany(tx, input.contact)) ?? (await full(tx, t.first_pet));
+    if (no) throw new Problem(no);
+    await dropNew(tx, tx`r.pair_id = ${t.id} and (r.contact = ${input.contact} or (r.from_key <> '' and r.from_key = ${input.from ?? ''}))`);
+    const check = token(), sum = promised(t.sum), names = `${t.first} or ${t.second}`;
+    const [row] = await tx<{ token: string }[]>`
+      insert into waivnest.promises (token, code, check_token, pet_id, pair_id, amount_sen, donor_name, contact, from_key, status, expires_at)
+      values (${token()}, ${`WN-${letters(6)}`}, ${check}, ${t.first_pet}, ${t.id}, ${sum}, ${input.name}, ${input.contact}, ${input.from ?? ''}, 'new', ${new Date(Date.now() + RULES.answerDays * DAY)}) returning token`;
+    await tell(tx, { user: t.owner_id }, `${input.name} wants to promise a fee for ${names}`, [`${input.name} wants to pay the fee of ${names}. A draw picks which one.`, `It starts once they answer. Send them the message on your page within ${RULES.answerDays} days: ${env.siteUrl}/desk/${t.first_pet}`]);
+    await queueMail(tx, input.contact, `Confirm your promise for ${names}`, [`Somebody gave this email to promise up to ${rm(sum)} for ${names}, cared for by ${t.rescuer}. A draw picks which pet gets it.`, `If it was you, open this link and confirm: ${env.siteUrl}/promise/confirm/${check}`, 'There is nothing to pay now. If it was not you, delete this email and nothing happens.']);
+    return row!.token;
+  });
+
+/** Writes down which public random number will decide, before anybody can know it. */
+async function seal(tx: Tx, promiseId: string, pairId: string): Promise<void> {
+  const round = roundAt(Date.now()) + 1 + Math.ceil(RULES.drawWait / BEACON.every);
+  const [t] = await tx<{ code: string; pet: string }[]>`update waivnest.trial_pairs t set status = 'sealed', round = ${round}, draw_at = ${new Date(timeOf(round))} from waivnest.pets p where p.id = t.first_pet and t.id = ${pairId} and t.status = 'open' returning t.code, p.code as pet`;
+  if (!t) throw new Problem('This pair does not need your promise any more. You owe nothing.');
+  await tx`update waivnest.promises set status = 'draw', from_key = '' where id = ${promiseId}`;
+  await dropNew(tx, tx`r.pair_id = ${pairId}`);
+  await write(tx, { kind: 'trial_sealed', pet: t.pet, ref: `${t.code} number ${round}`, live: true });
+}
+
 /** From here on the promise counts: the pet is held for this donor and the ledger shows it. */
 async function start(tx: Tx, id: string): Promise<void> {
   const [p] = await tx<(OpenPromise & { pet_id: string })[]>`
@@ -87,16 +128,18 @@ async function start(tx: Tx, id: string): Promise<void> {
 /** The donor opened the link that was sent to their own phone or mailbox. Returns their private page. */
 export const answerCheck = (check: string): Promise<string> =>
   withFund(async (tx) => {
-    const [r] = await tx<{ id: string; token: string; status: string; pet_id: string; contact: string; free: boolean; name: string }[]>`
-      select r.id, r.token, r.status, r.pet_id, r.contact, p.name, p.status in ('listed', 'chosen') and p.review = 'approved' and ${DIRECT(tx)} and r.expires_at > now()
-        and not exists (select 1 from waivnest.promises o where o.pet_id = p.id and o.status = 'open') as free
+    const [r] = await tx<{ id: string; token: string; status: string; pet_id: string; pair_id: string | null; contact: string; free: boolean; name: string }[]>`
+      select r.id, r.token, r.status, r.pet_id, r.pair_id, r.contact, p.name, p.status in ('listed', 'chosen') and p.review = 'approved' and ${DIRECT(tx)} and r.expires_at > now()
+        and not exists (select 1 from waivnest.promises o where o.pet_id = p.id and o.status = 'open')
+        and (case when r.pair_id is null then not ${HELD_BACK(tx)} else exists (select 1 from waivnest.trial_pairs t join waivnest.pets b on b.id = t.second_pet where t.id = r.pair_id and t.status = 'open' and p.status = 'listed' and b.status = 'listed' and b.review = 'approved') end) as free
       from waivnest.promises r join waivnest.pets p on p.id = r.pet_id join waivnest.users u on u.id = p.owner_id where r.check_token = ${check} for update of r, p`;
     if (!r) throw new Problem('This link is not valid.');
     if (r.status !== 'new' && r.status !== 'ended') return r.token; // pressed twice
-    if (r.status === 'ended' || !r.free) throw new Problem(`${r.name} does not need your promise any more. You owe nothing.`);
+    if (r.status === 'ended' || !r.free) throw new Problem(`${r.pair_id ? 'This pair' : r.name} does not need your promise any more. You owe nothing.`);
     const no = (await tooMany(tx, r.contact)) ?? (await full(tx, r.pet_id));
     if (no) throw new Problem(no);
-    await start(tx, r.id);
+    if (r.pair_id) await seal(tx, r.id, r.pair_id);
+    else await start(tx, r.id);
     return r.token;
   });
 

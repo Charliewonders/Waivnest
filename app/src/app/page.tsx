@@ -73,6 +73,16 @@ export default async function Home() {
         </section>
       )}
 
+      <section className="section" aria-labelledby="trial">
+        <div className="wrap two start">
+          <h2 id="trial">Does paying the fee help?</h2>
+          <div className="stack">
+            <p className="lead">Past listings do not prove that it brings a home sooner. So rescuers can enter two similar pets in a public trial, and a random number that nobody controls picks which one gets a promised fee.</p>
+            <Link className="link" href="/trial">See the trial and try a draw <Icon name="arrow" size={20} /></Link>
+          </div>
+        </div>
+      </section>
+
       <section className="section field" aria-labelledby="ledger">
         <div className="wrap stack-l">
           <div className="split"><h2 id="ledger">Latest in the ledger</h2><Link className="link" href="/ledger">Open the ledger <Icon name="arrow" size={20} /></Link></div>

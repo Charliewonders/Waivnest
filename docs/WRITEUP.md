@@ -4,7 +4,7 @@
 
 An adoption fee pays for the vaccine, the neutering and the food that a rescuer has already bought. SPCA Selangor lists RM 280 for a cat and RM 350 for a dog. When the fee is dropped, the rescuer loses that money.
 
-Donors could pay it instead. Today a donor who pays in advance pays whether or not the pet is ever adopted, and rarely hears what happened.
+Donors could pay it instead. Today a donor who pays in advance pays whether or not the pet is ever adopted.
 
 ## The idea
 
@@ -36,9 +36,9 @@ The usual way to use `AdoptionSpeed` is to rank pets. We do that too, to choose 
 
 **Chances that can be trusted.** Scores are corrected on other rescuers' pets and checked in ten groups. The average gap between the chance given and what happened is 0.8 points.
 
-**What a fee does.** Pets with a fee differ from pets without one, so we compare like with like, with a doubly robust estimate. Among 14,988 comparable pets, those without a fee were adopted within 30 days 2.0 points more often, but the 95% range runs from 2.0 points less to 5.8 points more. Zero is inside it. The site says plainly that we do not know.
+**What a fee does.** Pets with a fee differ from pets without one, so we compare like with like, with a doubly robust estimate. Among 14,988 comparable pets, those without a fee were adopted within 30 days 2.0 points more often, but the 95% range runs from 2.0 points less to 5.8 points more. Zero is inside it. We do not know, so the site says that and runs a trial.
 
-**The fund, tested.** For any set of covers we work out the exact spread of what the fund may have to pay, and hold enough for 99 months in 100. In case covering a fee does bring more adoptions, the fund plans with a higher chance than the listing alone gives. Two margins make it stricter: every chance is raised by a tenth, and one month in five counts as unusually busy. In 400 simulated months on listings the model had not trained on, the fund promised RM 1.26 of fees for each ringgit held and ran short in 2 of them, which is 0.5%. It spent RM 111 for each covered pet that went home. Paying every fee in advance spent RM 243. That is what a gift pays for, not the price of causing an adoption.
+**The fund, tested.** For any set of covers we work out the exact spread of what the fund may have to pay, and hold enough for 99 months in 100. In case covering a fee does bring more adoptions, the fund plans with a higher chance than the listing alone gives. Two safety margins make it stricter. In 400 simulated months on listings the model had not trained on, the fund promised RM 1.26 of fees for each ringgit held and ran short in 2 of them, which is 0.5%. It spent RM 111 for each covered pet that went home. Paying every fee in advance spent RM 243. That is what a gift pays for, not the price of causing an adoption.
 
 The trained model is a small file of numbers. The website runs it directly, and a test checks that the website and the notebook give the same answers.
 
@@ -53,6 +53,12 @@ The trained model is a small file of numbers. The website runs it directly, and 
 **For the fund holder:** a desk to check rescuers, listings and adoptions, settle payment disputes, and record payouts.
 
 The site works on a phone, in light and dark, from the keyboard and with a screen reader.
+
+## A public trial
+
+Does a promised fee bring an adoption sooner? The site can find out in public. A rescuer enters two similar pets. A donor promises one fee for the two. The ledger names a public random number that is not out yet, from the free service drand. Seconds later the number comes out and picks the pet.
+
+After 30 days we compare the two. The plan is fixed: the first 200 pairs count, whatever happens to them, and the answer is read once. That is enough to show a gap of about 14 points, four times out of five. Any visitor can repeat every draw in the browser. No real pair has entered yet, and example pets never count.
 
 ## Real money
 
@@ -73,17 +79,14 @@ With real money in it, the fund promises no more than it holds, because the list
 | Hosting and database, paid plans | US$45 a month in total, or about US$4.50 per 1,000 at 10,000 users a month |
 | Stripe, local card or FPX | 3% + RM 1 for each gift |
 
-If 1% of 1,000 visitors give RM 100, the fund receives RM 1,000, of which RM 40 goes to Stripe. The 1% is an assumption.
-
-Waivnest takes no share. If PetFinder.my ran it, a donor could choose to add a small tip for running costs, shown on its own line.
+Waivnest takes no share.
 
 ## How PetFinder.my could use it
 
-PetFinder.my already has the listings, the rescuers and a record of adoptions. A first trial could be small: a RM 5,000 fund and one state for 90 days. Half of the eligible pets, chosen at random, get a cover. That would answer what old listings cannot: whether covering a fee causes more adoptions, and how many. The result should be published either way.
+PetFinder.my already has the listings, the rescuers and a record of adoptions. It could start with one state, and invite its rescuers to enter pairs in the trial.
 
 ## Limits
 
-- We found no clear sign that a fee slows an adoption. The records say when a pet was adopted, not why.
 - The listings are years old and the model needs recent ones before real money depends on it.
 - The model does not see temper or the photo itself.
 - Nothing can force a donor to keep a promise.

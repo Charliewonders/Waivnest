@@ -23,6 +23,12 @@ export const RULES = {
   /** A rescuer who is wrong this many times about money not arriving loses the payment page. */
   maxWrong: 2,
   maxPhotos: 5,
+  /** The public trial. These numbers were fixed before the first draw and are not changed while it runs. */
+  trialPairs: 200,
+  /** Two pets can be a pair when their estimated chances of a home within 30 days are this close. */
+  trialGap: 0.1,
+  /** The random number that decides comes out at least this many seconds after the pair is written in the ledger. */
+  drawWait: 12,
   /** Chance that the cash held is enough for every fee that falls due. */
   confidence: 0.99,
   /** Never promise more than this many times the cash held, whatever the maths says. */

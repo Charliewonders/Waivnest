@@ -13,6 +13,7 @@ import { basis, percent } from '@/lib/model';
 import { donorPath, needsDonor, petBySlug, photoUrls } from '@/lib/pets';
 import { RULES } from '@/lib/rules';
 import { freshen } from '@/lib/service';
+import { pairOf } from '@/lib/trial';
 
 const load = cache(async (slug: string) => {
   await freshen().catch(console.error);
@@ -36,6 +37,7 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
   if (!pet) notFound();
   const done = [pet.vaccinated && 'vaccinated', pet.dewormed && 'dewormed', pet.sterilised && 'neutered'].filter(Boolean).join(', ');
   const open = needsDonor(pet);
+  const pair = pet.held ? await pairOf(pet.id) : null;
   const left = pet.cover_sen ? pet.fee_sen - pet.cover_sen : pet.fee_sen;
   return (
     <div className="page wrap">
@@ -56,6 +58,8 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
                 <p className="lead">A cover is open until {day(pet.cover_until!)}. An adopter pays {left > 0 ? rm(left) : 'nothing'}, and the fund pays the rescuer {rm(pet.cover_sen)}.</p>
               ) : pet.promise_until ? (
                 <p className="lead">A donor has promised to pay {pet.rescuer} {rm(pet.promise_sen!)} if {pet.name} is adopted by {day(pet.promise_until)}. An adopter pays {pet.fee_sen > pet.promise_sen! ? `the other ${rm(pet.fee_sen - pet.promise_sen!)}` : 'nothing'}.</p>
+              ) : pair ? (
+                <p className="lead">The adoption fee is {rm(pet.fee_sen)}. {pair.status === 'open' ? `${pet.name} is in our trial with ${pair.first_pet === pet.id ? pair.second : pair.first}. A donor can promise one fee for the two, and a draw picks which pet it is for.` : `${pet.name} is in our trial, so nobody can promise the fee ${pair.closes_at ? `before ${day(pair.closes_at)}` : 'while the draw is running'}.`} <Link href="/trial">About the trial</Link></p>
               ) : pet.fee_sen > 0 && pet.direct ? (
                 <p className="lead">The adoption fee is {rm(pet.fee_sen)}. {pet.fee_sen > RULES.maxCoverSen ? `Promise ${rm(RULES.maxCoverSen)} of it` : 'Promise it'} now, and pay {pet.rescuer} directly once {pet.name} has gone home.</p>
               ) : pet.fee_sen > 0 && !pet.fund ? (
@@ -65,7 +69,8 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
               ) : <p className="lead">There is no adoption fee for {pet.name}.</p>}
               <div className="actions">
                 {open && <Link className="button" href={donorPath(pet)}>{pet.direct ? 'Promise' : 'Cover'} {pet.name}’s fee</Link>}
-                {pet.status === 'listed' && <a className={`button${open ? ' plain' : ''}`} href="#adopt">Ask to adopt {pet.name}</a>}
+                {pair?.status === 'open' && pair.public && <Link className="button" href={`/promise?pair=${pair.code}`}>Promise a fee for the two</Link>}
+                {pet.status === 'listed' && <a className={`button${open || pair?.status === 'open' ? ' plain' : ''}`} href="#adopt">Ask to adopt {pet.name}</a>}
                 <CopyButton text={`${env.siteUrl}/pets/${pet.slug}`} label="Copy link" />
               </div>
             </div>

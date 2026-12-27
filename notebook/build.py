@@ -428,9 +428,31 @@ json.dump(dict(rows=rows, **{h: [float(v) for v in answers[h][best[h]]] for h in
 print("Saved model.json and parity.json. Largest gap between the exported files and the models:", f"{gap:.1e}")
 ''')
 md("""
+## 9. How many pairs a real trial needs
+
+Old listings cannot say whether a promised fee brings an adoption sooner. The website has a public trial that can. A rescuer enters two similar pets, a donor promises one fee for the two, and a public random number picks which pet gets it. This was planned before the first draw, so the number of pairs is worked out here first.
+
+We make pretend pairs from the listings the way the website makes them: the same kind of pet, with chances within 10 points of each other. Then we give one pet of each pair an extra chance and count how often the trial would notice.
+""")
+code('''
+def trial(pairs, extra, tries=2000, seed=3):
+    r = np.random.default_rng(seed)
+    p, y, kind = np.asarray(calibrated["home30"]), np.asarray(Y["home30"]).astype(float), np.asarray(X["cat"])
+    order = np.lexsort((p, kind)); one, two = order[:-1], order[1:]                          # neighbours in chance, one kind at a time
+    fine = (kind[one] == kind[two]) & (np.abs(p[one] - p[two]) <= .1); one, two = one[fine], two[fine]
+    pick = r.integers(0, len(one), (tries, pairs))
+    lift = extra / max(1e-9, 1 - y.mean())
+    covered = np.maximum(y[one][pick], r.random(pick.shape) < lift); gap = covered - y[two][pick]
+    return float((gap.mean(1) - 1.96*gap.std(1, ddof=1)/np.sqrt(pairs) > 0).mean())
+
+table = pd.DataFrame({f"{n} pairs": [f"{trial(n, e/100):.0%}" for e in (0, 5, 10, 14, 20)] for n in (50, 100, 200, 400)}, index=[f"{e} points more adoptions" for e in (0, 5, 10, 14, 20)])
+print("How often the trial would show the effect:"); display(table)
+''')
+md("The website reads its answer once, after 200 pairs. The row with 14 points shows what that size can find. A smaller effect can stay hidden, and the website says so.")
+md("""
 ## What this does not show
 
-- The records say when a pet was adopted, not why. Nothing here shows that covering a fee causes an adoption, and section 5 found no clear effect. A live trial that covers some pets and not others, chosen at random, would.
+- The records say when a pet was adopted, not why. Nothing here shows that covering a fee causes an adoption, and section 5 found no clear effect. A live trial that covers some pets and not others, chosen at random, would. The website has one, and it has no real pairs yet.
 - The fund test adds extra adoptions from the model as a margin, because no record of covered pets exists yet. Doubling them is a check, not a measurement.
 - The photo itself is not used, only how many there are.
 - The listings are several years old. Retrain on recent ones before real money depends on the model.

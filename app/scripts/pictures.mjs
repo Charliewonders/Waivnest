@@ -21,6 +21,8 @@ await page.getByLabel('WhatsApp number or email').fill('012 345 6789'); await pa
 await page.getByRole('button', { name: /^Promise RM/ }).click(); await page.waitForURL(/\/promise\//);
 await page.getByRole('button', { name: 'Luna is adopted' }).click();
 await page.getByText('Luna is home.').first().waitFor(); await page.evaluate(() => scrollTo(0, 0)); await take('7-promise');
+await page.goto(`${base}/trial`);
+await page.evaluate(() => { const box = document.querySelector('.draw').closest('section').getBoundingClientRect(); scrollBy(0, box.top - 72); }); await take('8-trial');
 await page.goto(base); await take('1-home');
 await page.getByText('If the fund holds').scrollIntoViewIfNeeded();
 await page.evaluate(() => { const box = document.querySelector('input[type=range]').closest('section').getBoundingClientRect(); scrollBy(0, box.top - 72); }); await take('4-fund');

@@ -54,7 +54,7 @@ function Footer() {
           </div>
           <nav aria-label="Give and adopt"><Link href="/pets">Pets</Link><Link href="/give">Give</Link><Link href="/ledger">Ledger</Link></nav>
           <nav aria-label="Rescuers"><Link href="/rescuers">For rescuers</Link><Link href="/estimate">Estimate a wait</Link><Link href="/sign-in">Sign in</Link></nav>
-          <nav aria-label="About"><Link href="/how-it-works">How it works</Link><Link href="/help">Help</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></nav>
+          <nav aria-label="About"><Link href="/how-it-works">How it works</Link><Link href="/trial">The trial</Link><Link href="/help">Help</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></nav>
         </div>
         <p className="end">
           <span>Last updated {day(UPDATED)}</span>

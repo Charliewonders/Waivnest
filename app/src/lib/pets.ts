@@ -2,7 +2,7 @@ import 'server-only';
 import { db } from './db';
 import { env } from './env';
 import { coveredChance, outlook, type PetFacts } from './model';
-import { DIRECT } from './promises';
+import { DIRECT, HELD_BACK } from './promises';
 import { byFund } from './service';
 
 export interface Pet {
@@ -16,6 +16,8 @@ export interface Pet {
   direct: boolean;
   /** Money from the fund may cover this pet. */
   fund: boolean;
+  /** Kept out of ordinary covers and promises by the public trial. */
+  held: boolean;
   promise_until: Date | null; promise_sen: number | null; marked: boolean;
   rescuer: string; cover_sen: number | null; cover_until: Date | null;
 }
@@ -24,7 +26,7 @@ const columns = () => db()`
   p.id, p.code, p.slug, p.owner_id, p.name, p.species, p.age_months, p.sex, p.size, p.coat, p.mixed, p.health, p.vaccinated, p.dewormed,
   p.sterilised, p.fee_sen, p.photo_count, p.story, p.area, p.photo_ids, p.photo_path, p.photo_alt, p.photo_credit, p.photo_focus, p.sample,
   p.review, p.status, p.p30, p.p30_covered, p.p100, p.listed_at, p.adopted_at, case when c.id is null then coalesce(n.named_sen, 0) else 0 end as named_sen, u.name as rescuer, c.amount_sen as cover_sen, c.expires_at as cover_until,
-  ${DIRECT(db())} as direct, ${byFund(db())} as fund, r.expires_at as promise_until, r.amount_sen as promise_sen,
+  ${HELD_BACK(db())} as held, ${DIRECT(db())} as direct, ${byFund(db())} as fund, r.expires_at as promise_until, r.amount_sen as promise_sen,
   p.sample and exists (select 1 from waivnest.pets x where not x.sample and x.review = 'approved' and x.status in ('listed', 'chosen', 'adopted')) as marked`;
 const source = () => db()`
   waivnest.pets p join waivnest.users u on u.id = p.owner_id left join waivnest.covers c on c.pet_id = p.id and c.status = 'open'
@@ -46,7 +48,7 @@ export async function listPets(f: Filter = {}): Promise<Pet[]> {
   return sql<Pet[]>`
     select ${columns()} from ${source()} where ${shown()}
       ${f.species ? sql`and p.species = ${f.species}` : sql``}
-      ${f.cover === 'open' ? sql`and (c.id is not null or r.id is not null)` : f.cover === 'needed' ? sql`and c.id is null and r.id is null and p.status <> 'adopted' and p.fee_sen > 0` : sql``}
+      ${f.cover === 'open' ? sql`and (c.id is not null or r.id is not null)` : f.cover === 'needed' ? sql`and c.id is null and r.id is null and not ${HELD_BACK(sql)} and p.status <> 'adopted' and p.fee_sen > 0` : sql``}
       ${words.length ? words.map((w) => sql`and ${text} ilike ${like(w)}`) : sql``}
     order by ${first} p.sample, ${order} limit ${f.limit ?? 60}`;
 }
@@ -81,5 +83,5 @@ export const score = (p: Parameters<typeof facts>[0]) => ({ ...outlook(facts(p))
 export const photoUrls = (p: Pick<Pet, 'photo_ids' | 'photo_path'>): string[] => (p.photo_path ? [p.photo_path] : p.photo_ids.map((id) => `/photo/${id}`));
 
 /** Can a donor pay this pet's fee now, and where do they start? */
-export const needsDonor = (p: Pet): boolean => p.fee_sen > 0 && !p.cover_sen && !p.promise_until && (p.status === 'listed' || p.status === 'chosen') && (p.fund || (p.direct && p.review === 'approved'));
+export const needsDonor = (p: Pet): boolean => p.fee_sen > 0 && !p.held && !p.cover_sen && !p.promise_until && (p.status === 'listed' || p.status === 'chosen') && (p.fund || (p.direct && p.review === 'approved'));
 export const donorPath = (p: Pick<Pet, 'direct' | 'slug'>): string => `${p.direct ? '/promise' : '/give'}?pet=${p.slug}`;

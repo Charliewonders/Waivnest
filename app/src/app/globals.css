@@ -392,3 +392,20 @@ details.ask > div { padding: 0 48px 26px 0; max-width: 68ch; }
 }
 [data-theme='dark'] .tag.covered { box-shadow: inset 0 0 0 1.5px #3f8f66; }
 @media (max-width: 359px) { .brand svg { width: 112px; } .tools { gap: 0; } }
+
+/* The draw: one tag hangs between two pets, swings while the number is on its way, and comes to rest on the one that is picked. */
+.draw { position: relative; display: grid; grid-template-columns: 1fr 1fr; border-radius: var(--surface); overflow: hidden; background: var(--stop); }
+.draw .photo { position: relative; aspect-ratio: 4 / 5; }
+.draw .photo img { object-fit: cover; transition: filter 0.5s var(--ease); }
+.draw .line { position: absolute; inset: 0 0 auto; transition: transform 0.7s var(--ease); }
+.draw .hang { left: 0; right: 0; }
+.draw.waiting .hang { animation: swing 0.8s ease-in-out infinite alternate; }
+.draw.to1 .line { transform: translateX(-25%); } .draw.to2 .line { transform: translateX(25%); }
+.draw.to1 .photo:nth-child(2) img, .draw.to2 .photo:nth-child(1) img { filter: saturate(0.35) brightness(0.82); }
+@keyframes swing { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+.draw-names { display: grid; grid-template-columns: 1fr 1fr; margin-top: 16px; }
+.draw-says { min-height: 84px; }
+@media (min-width: 900px) { .draw-says { min-height: 250px; } }
+
+.row.pair { align-items: center; }
+@media (max-width: 720px) { .row.pair { grid-template-columns: minmax(0, 1fr); gap: 14px; } }

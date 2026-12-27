@@ -16,6 +16,8 @@ export const env = {
   stripeKey,
   stripeWebhookSecret: read('STRIPE_WEBHOOK_SECRET'),
   stripeHost: read('STRIPE_TEST_HOST'),
+  /** For tests only: a stand-in for the public random numbers of the trial. Never used on the hosted site. */
+  beaconHost: read('VERCEL') === '1' ? '' : read('BEACON_TEST_HOST'),
   /** Real charges happen only with a live key, a webhook secret and a named fund holder. */
   live: /^(sk|rk)_live_/.test(stripeKey),
   fundHolder: read('FUND_HOLDER_NAME'),

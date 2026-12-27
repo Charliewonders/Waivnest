@@ -11,7 +11,8 @@ export function proxy(request: NextRequest) {
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
-    "connect-src 'self'",
+    // The trial page asks drand for its public random numbers itself, so a visitor does not have to trust our copy.
+    "connect-src 'self' https://api.drand.sh",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

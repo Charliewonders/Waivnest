@@ -47,6 +47,7 @@ const reach = z.string().trim().transform((v, ctx) => {
   return z.NEVER;
 });
 export const promiseForm = z.object({ pet: z.uuid(), name: line(80, 'Enter your name.'), contact: reach });
+export const pairForm = z.object({ pair: z.string().regex(/^TR-[A-Z2-9]{6}$/), name: line(80, 'Enter your name.'), contact: reach });
 
 /** Short links can be pointed somewhere else after they were checked. */
 const SHORT = /(^|\.)(bit\.ly|tinyurl\.com|t\.co|goo\.gl|is\.gd|ow\.ly|cutt\.ly|rebrand\.ly|shorturl\.at|linktr\.ee|lnk\.bio|tiny\.cc|rb\.gy|s\.id)$/;

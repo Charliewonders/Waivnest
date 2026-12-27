@@ -43,12 +43,12 @@ export function GiveForm({ pet, submit }: { pet: { id: string; name: string; fee
   );
 }
 
-export function PromiseForm({ petId, submit }: { petId: string; submit: string }) {
+export function PromiseForm({ petId, pair, submit }: { petId?: string; pair?: string; submit: string }) {
   return (
     <Form action={promise} submit={submit} rules="promise">
       {(s) => (
         <>
-          <input type="hidden" name="pet" value={petId} />
+          {pair ? <input type="hidden" name="pair" value={pair} /> : <input type="hidden" name="pet" value={petId} />}
           <Field name="name" label="Your name" state={s} autoComplete="name" maxLength={80} />
           <Field name="contact" label="WhatsApp number or email" hint="The rescuer writes to you here. It is never public. For a number from outside Malaysia, add the country code." state={s} />
         </>

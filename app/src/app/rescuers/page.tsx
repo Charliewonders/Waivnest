@@ -33,6 +33,7 @@ export default function Rescuers() {
         <h2>How you are paid</h2>
         <div className="prose">
           <p>Add your own payment page after you join. We check the page and make sure who you are. Then donors promise your pets’ fees and pay you there, with real money, {RULES.payoutHoldDays} to {RULES.payoutHoldDays + RULES.promiseDueDays} days after each pet has gone home. You press <strong>Money received</strong>, and the public ledger shows it.</p>
+          <p>You can also enter two similar pets in <Link href="/trial">the trial</Link>. A donor promises one fee for the two, and a draw picks which pet gets it.</p>
           <p>A promise starts when the donor opens the link in a message that you send them from your desk. A donor can still break it. You have their contact, and you decide with the adopter what happens then.</p>
           <p>{env.live ? `Without a payment page, the fund held by ${env.fundHolder} covers your pets and pays you ${RULES.payoutHoldDays} days after the adoption.` : 'Without a payment page, a listing can be tried with test money only. The fund pays real fees once an organisation holds it.'}</p>
         </div>

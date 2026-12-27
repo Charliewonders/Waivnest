@@ -14,6 +14,8 @@ Some promises are never called on, so a fund can safely cover more pets than it 
 
 We do not claim that covering a fee gets a pet adopted sooner. We looked for that in the listings and [did not find it](#what-the-data-shows). Waivnest pays a rescuer back for care already given, and spends a donor's money only when a pet goes home.
 
+To find out, the site has a [public trial](https://waivnest.vercel.app/trial). One donor promises one fee for two similar pets, and a public random number that nobody controls picks which pet gets it. Anyone can repeat every draw in their own browser. It has no real pair yet.
+
 Made for the [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/petfinder-ai-fur-good) competition. It is not run by PetFinder.my.
 
 ## Try it in two minutes
@@ -22,8 +24,9 @@ Made for the [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/pe
 2. Press **Continue to payment**, then pay in test money. No card is asked for.
 3. On the receipt, play an ending. The pet is adopted and the rescuer is paid, or 30 days pass and the money moves on.
 4. Do the same with [Luna](https://waivnest.vercel.app/pets/luna). Her example rescuer is paid directly, so you make a promise and pay only after she is home. A real pet adds two steps that an example skips: the donor answers a message first, and the payment waits 14 days.
-5. Open the [ledger](https://waivnest.vercel.app/ledger) and press **Check every line**.
-6. Enter a pet of your own on [Estimate a pet's wait](https://waivnest.vercel.app/estimate).
+5. Open the [trial](https://waivnest.vercel.app/trial) and press **Draw between them**.
+6. Open the [ledger](https://waivnest.vercel.app/ledger) and press **Check every line**.
+7. Enter a pet of your own on [Estimate a pet's wait](https://waivnest.vercel.app/estimate).
 
 The example pets are shared by everyone. An adopted one comes back after 10 minutes, and a cover left open ends after 2 hours, so there is always one to try.
 
@@ -31,6 +34,7 @@ The example pets are shared by everyone. An adopted one comes back after 10 minu
 |---|---|
 | ![Pet page](docs/screenshots/2-pet.png) | ![Receipt after the adoption](docs/screenshots/3-receipt.png) |
 | ![How far the fund can stretch](docs/screenshots/4-fund.png) | ![Ledger with every line checked](docs/screenshots/5-ledger.png) |
+| ![Two example pets on the trial page, with one price tag hanging between them](docs/screenshots/8-trial.png) | ![A promise that is due now that the pet is home](docs/screenshots/7-promise.png) |
 
 ## What is real today
 
@@ -38,6 +42,7 @@ The example pets are shared by everyone. An adopted one comes back after 10 minu
 |---|---|
 | Working | Gifts, promises, covers, adoptions confirmed by both sides, payouts, refunds, receipts, ledger, rescuer accounts, listings with photos, fund desk with checks of rescuers, adoptions and payments, estimates from a model trained on the competition's real listings |
 | Real money, needs a rescuer | A donor pays a real pet's fee on the rescuer's own payment page. It works for any rescuer whose page has been checked. No real rescuer has joined yet |
+| Works, needs two real pets | The trial. The draw, the records and the comparison are built and tested. The page shows no result until a real rescuer enters a pair. Example pets never count in it |
 | Test only | The pets on the site are made-up examples, and the fund holds test money |
 | Ready, not switched on | Real money in the fund, through Stripe. It needs a Stripe account owned by the organisation that holds the fund. See [Payments](docs/PAYMENTS.md) |
 | Ready, needs a mailbox | Emails about new requests and promises, and a link for a lost password. They start when the owner adds a mailbox. See [How it is built](docs/HOW-IT-IS-BUILT.md#email) |
@@ -57,7 +62,7 @@ Trained on 14,993 PetFinder.my listings on 27 Dec 2026, and tested on rescuers t
 | Spent for each pet that went home | RM 111 when fees are paid after the adoption, RM 243 when every fee is paid in advance |
 | **Do pets without a fee go home sooner?** | **Not shown.** The gap is 2 points, and the true value could be anywhere from 2 points worse to 6 points better |
 
-The last line matters most. It means nobody should give because they think it speeds up an adoption. Only a trial that covers some pets and not others, picked at random, could show that. The charts and the notebook are in [notebook](notebook/README.md).
+The last line matters most. It means nobody should give because they think it speeds up an adoption. Only a trial that covers some pets and not others, picked at random, could show that. The site has [one](https://waivnest.vercel.app/trial), with its plan fixed in advance: 200 pairs, one answer. The charts and the notebook are in [notebook](notebook/README.md).
 
 ## Run it on your computer
 
@@ -89,13 +94,13 @@ Open http://localhost:3000. To open the fund desk, create an account on the site
 
 | Command, in `app` | What it does |
 |---|---|
-| `npm test` | Money rules, payments, the safety checks, email, and the match between the notebook and the website, on a real Postgres |
-| `npm run test:e2e` | Opens the running site in a browser: every page in light and dark for accessibility, layout from 320 to 1440 pixels, dead links, then a donor, a rescuer, an adopter and the fund desk, then attacks from outside |
+| `npm test` | Money rules, payments, the trial and its draw, the safety checks, email, and the match between the notebook and the website, on a real Postgres |
+| `npm run test:e2e` | Opens the running site in a browser: every page in light and dark for accessibility, layout from 320 to 1440 pixels, dead links, then a donor, a rescuer, an adopter and the fund desk, then attacks from outside, then the trial from two pets to the result |
 | `node e2e/mail.mjs` | Confirms an email and sets a new password by link, with a small mailbox on your own computer. The file says how to start the site for it |
 | `node scripts/pictures.mjs` | Takes the pictures on this page again from a fresh local copy. `node scripts/blur.mjs` makes the small blurred copies after a photo is added |
 | `npm run lint` and `npm run typecheck` | Code checks |
 
-`npm test` clears the tables of the database it uses, so give it one of its own, such as `DATABASE_URL=postgres://localhost/waivnest_test`. It refuses a database without "test" in its name. The browser checks need the address of a Chromium program in `CHROMIUM`.
+`npm test` clears the tables of the database it uses, so give it one of its own, such as `DATABASE_URL=postgres://localhost/waivnest_test`. It refuses a database without "test" in its name. The browser checks need the address of a Chromium program in `CHROMIUM`. For the trial they use a stand-in for the public random numbers: run `node e2e/beacon.mjs` and start the site with `BEACON_TEST_HOST=http://localhost:3999`.
 
 ## What is in here
 

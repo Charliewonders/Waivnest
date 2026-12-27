@@ -8,8 +8,9 @@ import { coveredChance, model, outlook, type PetFacts } from './model';
 import { Problem } from './problem';
 import { tell } from './mail';
 import { appSecret } from './keys';
-import { answerPromise, decide, DIRECT, dropNew, endPromise, promiseHome, tidyPromises, wrongs, type Answer, type OpenPromise } from './promises';
+import { answerPromise, decide, DIRECT, HELD_BACK, dropNew, endPromise, promiseHome, tidyPromises, wrongs, type Answer, type OpenPromise } from './promises';
 import { RULES } from './rules';
+import { runDraws, tidyTrial } from './trial';
 import { keyed, token } from './tokens';
 
 
@@ -23,7 +24,7 @@ const visible = (sql: Tx | ReturnType<typeof db>) => (env.live ? sql`review = 'a
  * money is not real, so it covers only example pets and listings that nobody has checked yet.
  * With real money, a person must have made sure who the rescuer is before anything is promised.
  */
-export const byFund = (sql: Tx | ReturnType<typeof db>) => sql`(not ${DIRECT(sql)} and not exists (select 1 from waivnest.promises o where o.pet_id = p.id and o.status = 'open') and (case when ${env.live} then u.identity_at is not null else p.sample or p.review = 'waiting' end))`;
+export const byFund = (sql: Tx | ReturnType<typeof db>) => sql`(not ${DIRECT(sql)} and not ${HELD_BACK(sql)} and not exists (select 1 from waivnest.promises o where o.pet_id = p.id and o.status = 'open') and (case when ${env.live} then u.identity_at is not null else p.sample or p.review = 'waiting' end))`;
 
 const openPromises = (tx: Tx, where: ReturnType<Tx>, states = ['open']) => tx<OpenPromise[]>`
   select r.id, r.code, r.amount_sen, p.code as pet, p.sample from waivnest.promises r join waivnest.pets p on p.id = r.pet_id where r.status in ${tx(states)} and ${where}`;
@@ -50,6 +51,7 @@ const CHOSEN_CHANCE = 0.97;
  */
 export async function syncFund(tx: Tx): Promise<void> {
   const now = new Date();
+  await tidyTrial(tx);
   await tidyPromises(tx);
   let open = await tx<OpenCover[]>`
     select c.id, c.pet_id, p.code, c.amount_sen, c.expires_at, c.extended, p.p30_covered, p.owner_id, coalesce((select named_sen from waivnest.named_money n where n.pet_id = p.id), 0) as named_sen,
@@ -200,6 +202,8 @@ export async function chooseHome(ownerId: string, applicationId: string): Promis
       select a.pet_id from waivnest.applications a join waivnest.pets p on p.id = a.pet_id
       where a.id = ${applicationId} and p.owner_id = ${ownerId} and p.status = 'listed' and a.status = 'new' for update of p`;
     if (!a) throw new Problem('This request can no longer be chosen. Reload the page to see the latest.');
+    // The number that decides may be out already, so nothing about the two pets can change until it has been used.
+    if ((await tx`select 1 from waivnest.trial_pairs where status = 'sealed' and ${a.pet_id} in (first_pet, second_pet)`).length) throw new Problem('The trial draw for this pet is running. Try again in a minute.');
     await tx`update waivnest.applications set status = 'chosen' where id = ${applicationId}`;
     await tx`update waivnest.pets set status = 'chosen' where id = ${a.pet_id}`;
   });
@@ -491,6 +495,7 @@ async function rescore(tx: Tx): Promise<void> {
 
 /** Daily upkeep: covers, waiting test payouts, sample pets, and deleting personal details no longer needed. */
 export async function upkeep(): Promise<void> {
+  await runDraws();
   await withFund(async (tx) => {
     await rescore(tx);
     if (!env.live) {
@@ -523,6 +528,7 @@ export async function upkeep(): Promise<void> {
 
 /** Keeps the fund current even if the daily job is late. Cheap when nothing is due. */
 export async function freshen(): Promise<void> {
+  await runDraws();
   const rows = await db()<{ key: string; value: string }[]>`select key, value from waivnest.settings where key in ('synced_at', 'model')`;
   const now = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   const [over] = env.live ? [] : await db()`

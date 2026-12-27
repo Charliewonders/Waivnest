@@ -1,6 +1,6 @@
 # How it is built
 
-One Next.js app and one Postgres database. No other service is needed for the test site.
+One Next.js app and one Postgres database. No other service is needed for the test site. The trial reads public random numbers from drand, which is free and needs no account.
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,7 @@ flowchart LR
   D --> C[Stripe page of the fund holder]
   C -- signed message --> S
   D -. after the adoption .-> Y[Rescuer's own payment page]
+  B[drand random numbers] --> S
   N[Kaggle notebook] -- model.json --> S
 ```
 
@@ -19,6 +20,7 @@ flowchart LR
 | Pages | `app/src/app` |
 | Money, covers, adoptions, payouts | `app/src/lib/service.ts` |
 | Fees paid straight to the rescuer | `app/src/lib/promises.ts` |
+| The public trial | `trial.ts`, `draw.ts`, `beacon.ts` and `trial-sum.ts` in `app/src/lib`, `app/src/app/trial` |
 | Limits, email, accounts | `limits.ts`, `mail.ts` and `auth.ts` in `app/src/lib` |
 | How much the fund may promise | `app/src/lib/fund.ts` |
 | Predictions | `app/src/lib/model.ts` with `model.json` from the notebook |
@@ -37,6 +39,15 @@ flowchart LR
 ## The life of a promise
 
 A pet whose rescuer has a checked payment page is left out of the fund. Its fee goes through these states: **new** (waiting for the donor to open the link sent to their contact), **open** (promised, nothing owed), **home** (both sides confirmed the adoption, 14 days of waiting), **due** (7 days to pay), **sent** (the donor gave the number of a receipt), **kept** (the rescuer says it arrived). It can also be **asked** (the two sides disagree or the rescuer is silent, and the desk decides), **missed** (not paid in 7 days, still payable) or **ended** (no adoption, a false one, taken back, or the pet came back). Example pets skip the message and the wait. The ledger has a line when a promise starts, is kept, is missed or ends, marked live for real pets. None of them changes what the fund holds.
+
+## The life of a trial pair
+
+1. **Open.** A rescuer with a checked payment page enters two pets of the same kind whose chances of a home within 30 days are at most 10 points apart. While the pair waits for a donor, neither pet takes another promise, and the rescuer can take the two out.
+2. **Sealed.** A donor promises one fee for the two and answers the message. The ledger then names the drand number that will decide, at least 12 seconds before it comes out. From here on the pair cannot leave.
+3. **Drawn.** The server fetches the number, checks it, and mixes it with the name of the pair using SHA-256. An even first byte picks the pet whose code comes first in the alphabet, an odd one the other. The promise goes to that pet. The other pet takes no promise for 30 days and can be adopted as usual. If drand cannot be reached, the draw waits.
+4. **Done.** Both pets are looked at 44 days after the draw. A pet counts as home if it was adopted here within 30 days and is still there, or if the rescuer says it found a home another way. Silence counts as not home and is shown.
+
+The first 200 drawn pairs decide, and the answer is read once. The range is the usual one for matched pairs. `app/src/lib/rules.ts` holds the fixed numbers. The notebook works out what 200 pairs can show. Every pair can be downloaded from `/api/trial`.
 
 Every change to money runs inside one database transaction with one lock, so two people can never spend the same ringgit.
 

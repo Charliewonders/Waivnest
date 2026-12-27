@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { askForLink, confirmEmail, join, recover, recoverByLink, requireAdmin, requireUser, sendConfirmation, signIn, signOut } from '@/lib/auth';
-import { applyForm, check, emailForm, giftForm, joinForm, messageForm, newPasswordForm, payPageForm, proofForm, petForm, promiseForm, recoverForm, signInForm, type FormState } from '@/lib/checks';
+import { applyForm, check, emailForm, giftForm, joinForm, messageForm, newPasswordForm, pairForm, payPageForm, proofForm, petForm, promiseForm, recoverForm, signInForm, type FormState } from '@/lib/checks';
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
 import { limit, visitorOrNone } from '@/lib/limits';
@@ -13,10 +13,11 @@ import { improvements, patterns, percent, type Change } from '@/lib/model';
 import { openCheckout } from '@/lib/payments';
 import { savePhoto } from '@/lib/photos';
 import { facts, ownPet, score } from '@/lib/pets';
-import { answerCheck, askToLook, letters, makePromise, savePayPage, saidPaid, takeBack, type Answer } from '@/lib/promises';
+import { answerCheck, askToLook, letters, makePairPromise, makePromise, savePayPage, saidPaid, takeBack, type Answer } from '@/lib/promises';
 import { apply, approve, approvePayPage, cameBack, cancelPayout, checkIdentity, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, decidePayment, judge, notWithMe, playEnding, Problem, receiveGift, recordPayout, rescuerAnswers, releaseHome, turnDown, turnDownPayPage } from '@/lib/service';
 import { RULES } from '@/lib/rules';
 import { token } from '@/lib/tokens';
+import { enterTrial, leaveTrial, pairOf, sayWhere } from '@/lib/trial';
 import { z } from 'zod';
 
 const TROUBLE = 'Something went wrong on our side and nothing was changed. Try again in a minute.';
@@ -77,10 +78,15 @@ export async function payTest(_: FormState, data: FormData): Promise<FormState> 
 }
 
 export async function promise(_: FormState, data: FormData): Promise<FormState> {
-  const form = check(promiseForm, data);
+  const pair = data.has('pair') ? check(pairForm, data) : null, one = pair ? null : check(promiseForm, data);
+  const form = (pair ?? one)!;
   if (!form.ok) return form.state;
-  const { pet, name, contact } = form.value;
-  const done = await attempt(async () => { await limit('promise', 6, 3600); return makePromise({ petId: pet, name, contact, from: await visitorOrNone() }); });
+  const { name, contact } = form.value;
+  const done = await attempt(async () => {
+    await limit('promise', 6, 3600);
+    const from = await visitorOrNone();
+    return pair?.ok ? makePairPromise({ pair: pair.value.pair, name, contact, from }) : makePromise({ petId: one!.ok ? one!.value.pet : '', name, contact, from });
+  });
   if (!done.ok) return { problem: done.problem, values: { name, contact } };
   revalidatePath('/', 'layout');
   redirect(`/promise/${done.value}`);
@@ -218,6 +224,8 @@ export async function savePet(_: FormState, data: FormData): Promise<FormState> 
   const done = await attempt(async () => {
     await limit('pet', 20, 3600, user.id);
     const old = id ? await ownPet(user.id, uuid(id)) : null;
+    const trial = old && await pairOf(old.id);
+    if (trial && (trial.status === 'open' || trial.status === 'sealed' || (trial.status === 'drawn' && trial.closes_at! > new Date()))) throw new Problem('This listing cannot be changed while the pet is in the trial, so that the comparison stays fair.');
     if (id && (!old || old.status !== 'listed' || old.cover_sen || old.promise_until)) throw new Problem('This listing cannot be changed while its fee is covered or a home is chosen.');
     const photos = old && !files.length ? old.photo_ids : [];
     for (const f of files) photos.push(await savePhoto(f, user.id));
@@ -253,13 +261,20 @@ export async function deskAction(_: FormState, data: FormData): Promise<FormStat
     if (step === 'release') { await releaseHome(user.id, id); return 'The pet is back on the list.'; }
     if (step === 'confirm') return (await confirmAsRescuer(user.id, id, await visitorOrNone())) ? 'The adoption is complete.' : 'Confirmed. The adopter confirms next, from their own link.';
     if (step === 'returned') { await cameBack(user.id, id); return 'The pet is back on the list, and nobody owes anything.'; }
+    if (step === 'trial-join') { await enterTrial(user.id, id, uuid(data.get('with'))); return 'The two pets are in the trial. Share their link with donors.'; }
+    if (step === 'trial-leave') { await leaveTrial(user.id, id); return 'The pair has left the trial.'; }
+    if (step === 'trial-home' || step === 'trial-waiting') { const said = await sayWhere(user.id, id, step === 'trial-home' ? 'home' : 'waiting'); if (step === 'trial-home') return 'trial-home'; return said; }
     if (step === 'withdraw') {
+      const trial = await pairOf(id);
+      if (trial && (trial.status === 'sealed' || (trial.status === 'drawn' && !(trial.first_pet === id ? trial.first_said : trial.second_said)))) throw new Problem('This pet is in the trial. If it has found a home, say so above, so that it is counted.');
       const [row] = await db()`update waivnest.pets p set status = 'withdrawn' where id = ${id} and owner_id = ${user.id} and status = 'listed'
         and not exists (select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'open') and not exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status = 'open') returning id`;
       if (!row) throw new Problem('A pet whose fee is covered, or with a chosen home, cannot be removed yet.');
       return `removed=${id}`;
     }
     if (step === 'restore') { // the undo of a removal, back to exactly what it was
+      const trial = await pairOf(id);
+      if (trial && ((trial.first_pet === id ? trial.first_said : trial.second_said) === 'home')) throw new Problem('You told us that this pet has gone home, and the trial has counted it. If it needs a home again, list it as a new pet.');
       const [row] = await db()`update waivnest.pets set status = 'listed' where id = ${id} and owner_id = ${user.id} and status = 'withdrawn' returning id`;
       if (!row) throw new Problem('This listing is not removed any more.');
       return 'restored';
@@ -268,7 +283,7 @@ export async function deskAction(_: FormState, data: FormData): Promise<FormStat
     throw new Problem('That step is not available.');
   });
   if (done.ok && done.value.startsWith('removed=')) redirect(`/desk?${done.value}`);
-  if (done.ok && done.value === 'restored') redirect('/desk');
+  if (done.ok && (done.value === 'restored' || done.value === 'trial-home')) redirect('/desk');
   revalidatePath('/', 'layout');
   return done.ok ? { done: done.value } : { problem: done.problem };
 }
