@@ -35,6 +35,27 @@ await Promise.all(['light', 'dark'].map(async (colorScheme) => {
     if (broken.length) ok(false, `${path}: broken pictures ${broken}`);
   }
 }));
+{
+  // The shortcuts never sit on top of words: beside them on a wide screen, in a bar under the page on a smaller one.
+  const c = await b.newContext({ reducedMotion: 'reduce' }), p = await c.newPage(); watch(p, 'shortcuts');
+  await p.goto(base + '/'); await p.locator('.cookie button').first().click();
+  const over = [];
+  for (const path of ['/', '/pets', '/pets/miso', '/ledger', '/trial', '/how-it-works', '/help', '/give']) for (const width of [320, 390, 768, 1024, 1200, 1280, 1366, 1400, 1440, 1920]) {
+    await p.setViewportSize({ width, height: 800 }); await p.goto(base + path);
+    await p.evaluate(() => new Promise((r) => { scrollTo(0, document.body.scrollHeight); setTimeout(r, 80); }));
+    const hit = await p.evaluate(() => {
+      const f = document.querySelector('.float'); if (!f || getComputedStyle(f).display === 'none') return '';
+      const s = f.getBoundingClientRect();
+      if (innerWidth < 1200) return s.left > 0 || s.width < innerWidth - 20 ? 'the bar is not full width' : document.querySelector('.site-footer').getBoundingClientRect().bottom > s.top + 1 ? 'the bar covers the end of the page' : '';
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), range = document.createRange();
+      while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement; if (!n.data.trim() || e.closest('.float, dialog, script, style, .skip') || e.getBoundingClientRect().width <= 1) continue; range.selectNodeContents(n); for (const r of range.getClientRects()) if (r.width > 1 && r.right > s.left && r.left < s.right) return `beside "${n.data.trim().slice(0, 40)}"`; }
+      return '';
+    });
+    if (hit) over.push(`${path} at ${width}: ${hit}`);
+  }
+  ok(!over.length, `the shortcut buttons cover no words${over.length ? `: ${over.join('; ')}` : ''}`);
+  await c.close();
+}
 for (const l of links) { const r = await fetch(base + l, { redirect: 'manual' }); if (r.status >= 400) ok(false, `dead link ${l} ${r.status}`); }
 ok(true, `${links.size} links open`);
 ok(edges.size === 1, `headings share one left edge on every page: ${[...edges]}`);

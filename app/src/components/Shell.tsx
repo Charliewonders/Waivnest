@@ -118,7 +118,7 @@ function Search() {
 
 export function Floating() {
   const [low, setLow] = useState(false);
-  // On a phone the shortcuts would sit on top of the answers people are choosing.
+  // On a phone the shortcuts would take room from the answers people are choosing.
   const form = /^\/(give|pay|promise|estimate|join|sign-in|recover|desk|admin|adoption)/.test(usePathname());
   useEffect(() => {
     const move = () => setLow(scrollY > innerHeight);
@@ -128,8 +128,8 @@ export function Floating() {
   }, []);
   return (
     <aside className={form ? 'float only-wide' : 'float'} aria-label="Shortcuts">
-      {low && <button type="button" aria-label="Back to top" title="Back to top" onClick={() => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}><Icon name="up" /></button>}
-      <Link href="/help#message" aria-label="Contact us" title="Contact us"><Icon name="chat" /></Link>
+      {low && <button type="button" aria-label="Back to top" title="Back to top" onClick={() => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}><Icon name="up" /><span>Back to top</span></button>}
+      <Link href="/help#message" aria-label="Contact us" title="Contact us"><Icon name="chat" /><span>Contact us</span></Link>
     </aside>
   );
 }

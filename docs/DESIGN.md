@@ -21,6 +21,7 @@
 - Dates read 27 Dec 2026. Money reads RM 1,250.50, and amounts in lists and tables stand on the right.
 - A row that opens something lights up across its full width.
 - Floating parts have a soft neutral shadow and no border.
+- Contact and back to top float beside the page on a wide screen. Below 1200 pixels they become a bar under it, so they never cover words.
 - Numbers come from the database, the notebook or a linked source.
 
 ## How it behaves

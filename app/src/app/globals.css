@@ -171,11 +171,28 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 .site-footer .end a { display: inline; padding: 0; text-decoration: underline; }
 
 .float { position: fixed; right: 20px; bottom: 20px; z-index: 25; display: flex; flex-direction: column; gap: 10px; }
-@media (max-width: 959px) { .float.only-wide { display: none; } }
 .float a, .float button { width: 52px; height: 52px; border-radius: var(--control); display: grid; place-items: center; background: var(--raised); color: var(--ink); box-shadow: var(--lift); position: relative; transition: transform 0.2s var(--ease), background-color 0.2s var(--ease), color 0.2s var(--ease); }
 .float > :last-child::after { content: ''; position: absolute; inset: 0 -20px -20px 0; }
 .float a:hover, .float button:hover { background: var(--ink); color: var(--page); }
+.float span { display: none; }
+/* Between 1200 and 1400 pixels the buttons only fit the empty edge of the page when they are smaller. */
+@media (min-width: 1200px) and (max-width: 1399px) { .float { right: 4px; bottom: 12px; gap: 6px; } .float a, .float button { width: 40px; height: 40px; } .float > :last-child::after { inset: 0 -4px -12px 0; } }
+/* On a smaller screen there is no empty edge, so they become a bar under the page and never sit on top of the text. */
+@media (max-width: 1199px) {
+  body:has(.float) { padding-bottom: 52px; }
+  html:has(.float) { scroll-padding-bottom: 60px; }
+  .float { left: 0; right: 0; bottom: 0; flex-direction: row; gap: 8px; height: 52px; padding: 4px var(--edge); background: var(--page); border-top: 1px solid var(--line); }
+  .float a, .float button { width: auto; height: 44px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; background: none; box-shadow: none; font-size: var(--s); font-weight: 600; text-decoration: none; }
+  .float button { margin-left: -12px; }
+  .float > :last-child { margin: 0 -12px 0 auto; }
+  .float span { display: inline; }
+  .float > :last-child::after { content: none; }
+}
+@media (max-width: 959px) { .float.only-wide { display: none; } body:has(.float.only-wide) { padding-bottom: 0; } html:has(.float.only-wide) { scroll-padding-bottom: 0; } }
 .cookie { position: fixed; left: 20px; bottom: 20px; z-index: 26; max-width: min(420px, calc(100vw - 112px)); background: var(--raised); box-shadow: var(--lift); border-radius: var(--surface); padding: 14px 16px 14px 20px; display: flex; gap: 16px; align-items: center; font-size: var(--s); }
+
+@media (max-width: 1199px) { body:has(.float) .cookie { bottom: 68px; } }
+@media (max-width: 959px) { body:has(.float.only-wide) .cookie { bottom: 20px; } }
 
 /* Dialogs */
 .dialog { border: 0; border-radius: var(--surface); padding: 32px; width: min(520px, calc(100vw - 40px)); background: var(--raised); color: var(--ink); box-shadow: var(--lift); }
@@ -244,7 +261,7 @@ select.input { appearance: none; padding-right: 44px; background-image: url("dat
 .pet:hover .hang { transform: rotate(7deg); }
 .pet .name { margin-top: 16px; }
 .pet:hover .name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.16em; }
-@media (max-width: 560px) { .cookie { left: 0; right: 0; bottom: 0; max-width: none; z-index: 27; border-radius: 0; padding: 8px 20px; } body:has(.cookie) { padding-bottom: 66px; } .pets { gap: 28px 14px; } .hang { left: 12px; } .hang::before { height: 12px; } .hang .tag { min-height: 34px; padding: 4px 11px; font-size: var(--s); } }
+@media (max-width: 560px) { .cookie { left: 0; right: 0; bottom: 0; max-width: none; z-index: 27; border-radius: 0; padding: 8px 20px; } body:has(.cookie) .cookie { bottom: 0; } body:has(.cookie) { padding-bottom: 66px; } body:has(.cookie) .float { display: none; } .pets { gap: 28px 14px; } .hang { left: 12px; } .hang::before { height: 12px; } .hang .tag { min-height: 34px; padding: 4px 11px; font-size: var(--s); } }
 
 /* Rows: one pattern for every list */
 .rows { border-top: 1.5px solid var(--ink); }
