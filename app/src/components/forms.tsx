@@ -17,7 +17,7 @@ export function ApplyForm({ petId }: { petId: string }) {
         <>
           <input type="hidden" name="pet" value={petId} />
           <Field name="name" label="Your name" state={s} autoComplete="name" />
-          <Field name="contact" label="Phone or email" hint="Only the rescuer sees this." state={s} autoComplete="tel" />
+          <Field name="contact" label="Phone or email" hint="The rescuer writes to you here. It is never public." state={s} autoComplete="tel" />
           <Choices name="home" label="Your home" state={s} options={[['house', 'House'], ['flat', 'Flat'], ['other', 'Other']]} />
           <Field name="message" label="Anything the rescuer should know" hint="Other pets, children, time at home. You can leave this empty." state={s} rows={4} maxLength={1000} />
         </>
@@ -50,7 +50,7 @@ export function PromiseForm({ petId, submit }: { petId: string; submit: string }
         <>
           <input type="hidden" name="pet" value={petId} />
           <Field name="name" label="Your name" state={s} autoComplete="name" maxLength={80} />
-          <Field name="contact" label="WhatsApp number or email" hint="Only the rescuer sees this. Start a number with its country code." state={s} />
+          <Field name="contact" label="WhatsApp number or email" hint="The rescuer writes to you here. It is never public. Start a number with its country code." state={s} />
         </>
       )}
     </Form>
