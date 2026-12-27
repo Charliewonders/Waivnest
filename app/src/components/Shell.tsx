@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { Logo } from './Logo';
 
@@ -39,15 +39,15 @@ export function Header({ signedIn }: { signedIn: boolean }) {
           <Search />
           <ThemeSwitch />
           <Link href={account[0]} className="square only-wide" aria-label={account[1]} title={account[1]}><Icon name="user" /></Link>
-          <Link href="/give" className="button compact only-wide">Give</Link>
-          <button type="button" className="square only-narrow" aria-label="Open menu" onClick={() => menu.current?.showModal()}><Icon name="menu" /></button>
+          <Link href="/give" className="button plain compact only-wide">Give</Link>
+          <button type="button" className="square corner only-narrow" aria-label="Open menu" onClick={() => menu.current?.showModal()}><Icon name="menu" /></button>
         </div>
       </div>
       <div className="progress" ref={bar} aria-hidden="true" />
       <dialog className="menu" ref={menu} aria-label="Menu">
         <div className="top">
           <span className="brand"><Logo /></span>
-          <button type="button" className="square" aria-label="Close menu" onClick={() => menu.current?.close()}><Icon name="close" /></button>
+          <button type="button" className="square corner" aria-label="Close menu" onClick={() => menu.current?.close()}><Icon name="close" /></button>
         </div>
         <nav aria-label="Menu">
           {[...LINKS, account].map(([href, text]) => <Link key={href} href={href} aria-current={here(href)} onClick={() => menu.current?.close()}>{text}<Icon name="arrow" /></Link>)}
@@ -105,7 +105,7 @@ function Search() {
         <form className="search-line" role="search" action="/search" onSubmit={(e) => { e.preventDefault(); dialog.current?.close(); router.push(`/search?q=${encodeURIComponent(q)}`); }}>
           <Icon name="search" />
           <input name="q" type="search" value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value.trim().length < 2) setHits(null); }} placeholder="Pets, places, questions" aria-label="Search pets, places and questions" autoComplete="off" autoFocus />
-          <button type="button" className="square" aria-label="Close search" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+          <button type="button" className="square corner" aria-label="Close search" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
         </form>
         <div className="results" aria-live="polite">
           {hits?.map((h) => <Link key={h.href + h.title} href={h.href}><span className="strong">{h.title}</span><span className="small muted">{h.note}</span></Link>)}
@@ -142,9 +142,21 @@ export function CookieNotice() {
   return (
     <section className="cookie" aria-label="Cookies">
       <p>Cookies here only keep you signed in and remember light or dark. <Link href="/privacy">Privacy</Link></p>
-      <button type="button" className="button compact" onClick={() => { document.cookie = 'cookies=seen; path=/; max-age=31536000; samesite=lax'; setOpen(false); }}>Close</button>
+      <button type="button" className="button plain compact" onClick={() => { document.cookie = 'cookies=seen; path=/; max-age=31536000; samesite=lax'; setOpen(false); }}>Close</button>
     </section>
   );
+}
+
+/** Paying has three steps in a row: choose, pay, receipt. The next one comes in from the right, an earlier one from the left. */
+const stepOf = (path: string) => (/^\/(give|promise)$/.test(path) ? 1 : /^\/pay\//.test(path) ? 2 : /^\/(gift|promise)\/[^/]+$/.test(path) ? 3 : 0);
+export function Steps({ children }: { children: ReactNode }) {
+  const path = usePathname();
+  const [at, setAt] = useState({ path, turn: 0, way: '' });
+  if (at.path !== path) {
+    const from = stepOf(at.path), to = stepOf(path);
+    setAt({ path, turn: at.turn + 1, way: from && to && from !== to ? (to > from ? 'forward' : 'back') : '' });
+  }
+  return <div className={at.way ? `${at.way} turn${at.turn % 2}` : undefined}>{children}</div>;
 }
 
 /** Keeps campaign tags from the first page of a visit, so a gift can be linked to the post that led to it. */

@@ -10,7 +10,9 @@ A donor gives to a fund. The fund promises to pay the fee of a pet that is likel
 
 A rescuer who has a payment page of their own can be paid without the fund. A donor promises the fee, pays nothing until the pet has been home for 14 days, and then pays the rescuer directly. Waivnest never holds that money.
 
-Some promises are never called on, so a fund can safely cover more pets than it has cash for. How many more depends on each pet's chance of a home within 30 days. That is what the model predicts.
+Some promises are never called on, so a fund can safely cover more pets than it has cash for. How many more depends on each pet's chance of a home within 30 days. That is what the model predicts, from 14,993 past PetFinder.my listings.
+
+We do not claim that covering a fee gets a pet adopted sooner. We looked for that in the listings and [did not find it](#what-the-data-shows). Waivnest pays a rescuer back for care already given, and spends a donor's money only when a pet goes home.
 
 Made for the [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/petfinder-ai-fur-good) competition. It is not run by PetFinder.my.
 
@@ -34,13 +36,28 @@ The example pets are shared by everyone. An adopted one comes back after 10 minu
 
 | | |
 |---|---|
-| Working | Gifts, promises, covers, adoptions confirmed by both sides, payouts, refunds, receipts, ledger, rescuer accounts, listings with photos, fund desk with checks of rescuers, adoptions and payments, estimates |
+| Working | Gifts, promises, covers, adoptions confirmed by both sides, payouts, refunds, receipts, ledger, rescuer accounts, listings with photos, fund desk with checks of rescuers, adoptions and payments, estimates from a model trained on the competition's real listings |
 | Real money, needs a rescuer | A donor pays a real pet's fee on the rescuer's own payment page. It works for any rescuer whose page has been checked. No real rescuer has joined yet |
 | Test only | The pets on the site are made-up examples, and the fund holds test money |
 | Ready, not switched on | Real money in the fund, through Stripe. It needs a Stripe account owned by the organisation that holds the fund. See [Payments](docs/PAYMENTS.md) |
 | Ready, needs a mailbox | Emails about new requests and promises, and a link for a lost password. They start when the owner adds a mailbox. See [How it is built](docs/HOW-IT-IS-BUILT.md#email) |
-| Not done yet | The model is trained on practice data that we generated, so its scores say nothing about real pets. Running the [notebook](notebook/README.md) on Kaggle with the competition data replaces it |
 | Not included | Text messages sent by the site, automatic bank transfers to rescuers, any way to make a donor keep a promise |
+
+## What the data shows
+
+Trained on 14,993 PetFinder.my listings on 27 Dec 2026, and tested on rescuers the model had never seen.
+
+| Question | Result |
+|---|---|
+| Tells apart a pet adopted within 30 days and one that was not | Right 67% of the time (95% range 66% to 69%). A coin toss is 50% |
+| Same, for still waiting after 100 days | Right 72% of the time (70% to 73%) |
+| Gap between the chance given and what happened | 0.8 points on average |
+| Fees the fund could promise for each ringgit it held | RM 1.26, in a test of 400 months |
+| Months in that test when the money ran short | 2, or 0.5%. The limit we set is 1% |
+| Spent for each pet that went home | RM 111 when fees are paid after the adoption, RM 243 when every fee is paid in advance |
+| **Do pets without a fee go home sooner?** | **Not shown.** The gap is 2 points, and the true value could be anywhere from 2 points worse to 6 points better |
+
+The last line matters most. It means nobody should give because they think it speeds up an adoption. Only a trial that covers some pets and not others, picked at random, could show that. The charts and the notebook are in [notebook](notebook/README.md).
 
 ## Run it on your computer
 
@@ -75,6 +92,7 @@ Open http://localhost:3000. To open the fund desk, create an account on the site
 | `npm test` | Money rules, payments, the safety checks, email, and the match between the notebook and the website, on a real Postgres |
 | `npm run test:e2e` | Opens the running site in a browser: every page in light and dark for accessibility, layout from 320 to 1440 pixels, dead links, then a donor, a rescuer, an adopter and the fund desk, then attacks from outside |
 | `node e2e/mail.mjs` | Confirms an email and sets a new password by link, with a small mailbox on your own computer. The file says how to start the site for it |
+| `node scripts/pictures.mjs` | Takes the pictures on this page again from a fresh local copy. `node scripts/blur.mjs` makes the small blurred copies after a photo is added |
 | `npm run lint` and `npm run typecheck` | Code checks |
 
 `npm test` clears the tables of the database it uses, so give it one of its own, such as `DATABASE_URL=postgres://localhost/waivnest_test`. It refuses a database without "test" in its name. The browser checks need the address of a Chromium program in `CHROMIUM`.
@@ -89,4 +107,4 @@ docs/       how it is built, design, payments, security, writeup, demo script, p
 
 ## Licence and credit
 
-Code: [MIT](LICENSE). Documents: [CC BY 4.0](docs/LICENSE.md). Photos: [Pexels](docs/PHOTOS.md). Typeface: Schibsted Grotesk, SIL Open Font License. Competition data: PetFinder.my. None of it is in this repository.
+Code: [MIT](LICENSE). Documents: [CC BY 4.0](docs/LICENSE.md). Photos: [Pexels](docs/PHOTOS.md). Typeface: Schibsted Grotesk, SIL Open Font License. The model was trained on competition data from PetFinder.my. No listing, photo or rescuer from it is in this repository.

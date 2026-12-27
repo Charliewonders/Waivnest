@@ -4,15 +4,15 @@ import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { askToAdopt, emailLink, emailStep, estimate, give, joinAction, payPage, promise, recoverAction, recoverLinkAction, savePet, sendMessage, signInAction, type Estimate } from '@/app/actions';
 import type { FormState } from '@/lib/checks';
-import { rm } from '@/lib/money';
+import { boxed, parseRinggit, rm } from '@/lib/money';
 import { percent } from '@/lib/percent';
 import { RULES } from '@/lib/rules';
-import { Choices, CopyButton, Field, FieldError, Form, Password, Submit, Tick } from './Form';
+import { Choices, CopyButton, Field, FieldError, Form, Password, Right, Submit, Tick, usePatience } from './Form';
 import { TagField } from './Shell';
 
 export function ApplyForm({ petId }: { petId: string }) {
   return (
-    <Form action={askToAdopt} submit="Send my request">
+    <Form action={askToAdopt} submit="Send my request" rules="apply">
       {(s) => (
         <>
           <input type="hidden" name="pet" value={petId} />
@@ -30,7 +30,7 @@ export function GiveForm({ pet, submit }: { pet: { id: string; name: string; fee
   const rest = pet ? (pet.feeSen - pet.givenSen) / 100 : 0;
   const amounts = [...new Set([...(pet ? [rest] : []), 50, 150, 300])].slice(0, 4);
   return (
-    <Form action={give} submit={submit} icon="arrow">
+    <Form action={give} submit={submit} icon="arrow" rules="gift">
       {(s) => (
         <>
           <Amount amounts={amounts} start={pet ? rest : 150} state={s} pet={pet && { name: pet.name, rest, part: pet.givenSen > 0 }} />
@@ -45,12 +45,12 @@ export function GiveForm({ pet, submit }: { pet: { id: string; name: string; fee
 
 export function PromiseForm({ petId, submit }: { petId: string; submit: string }) {
   return (
-    <Form action={promise} submit={submit}>
+    <Form action={promise} submit={submit} rules="promise">
       {(s) => (
         <>
           <input type="hidden" name="pet" value={petId} />
           <Field name="name" label="Your name" state={s} autoComplete="name" maxLength={80} />
-          <Field name="contact" label="WhatsApp number or email" hint="The rescuer writes to you here. It is never public. Start a number with its country code." state={s} />
+          <Field name="contact" label="WhatsApp number or email" hint="The rescuer writes to you here. It is never public. For a number from outside Malaysia, add the country code." state={s} />
         </>
       )}
     </Form>
@@ -59,7 +59,7 @@ export function PromiseForm({ petId, submit }: { petId: string; submit: string }
 
 export function PayPageForm({ name, url }: { name: string; url: string }) {
   return (
-    <Form action={payPage} submit="Save payment page">
+    <Form action={payPage} submit="Save payment page" rules="payPage">
       {(s) => (
         <>
           <Field name="url" label="Address of your payment page" hint="Your own donation page, or a payment link from your own account." state={s} value={url} />
@@ -84,8 +84,8 @@ function Amount({ amounts, start, state, pet }: { amounts: number[]; start: numb
           </label>
         ))}
       </div>
-      <label htmlFor="amount">Or enter an amount in ringgit</label>
-      <input id="amount" name="amount" className="input" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby={error ? 'amount-e' : undefined} autoComplete="off" />
+      <label htmlFor="amount">Or enter an amount in ringgit<Right state={state} name="amount" /></label>
+      <input id="amount" name="amount" className="input" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} onBlur={() => { const sen = parseRinggit(value); if (sen !== null) setValue(boxed(sen)); }} aria-invalid={error ? true : undefined} aria-describedby={error ? 'amount-e' : undefined} autoComplete="off" />
       {pet && Number(value) > 0 && Number(value) < pet.rest && <p className="small" style={{ marginTop: 8 }}>This is part of the fee. It is kept for {pet.name} for 30 days while others give the rest. After that it covers another pet.</p>}
       {error && <FieldError id="amount-e">{error}</FieldError>}
     </fieldset>
@@ -104,7 +104,7 @@ function SaveCode({ code, title }: { code: string; title: string }) {
 }
 
 export const JoinForm = () => (
-  <Form action={joinAction} submit="Create account" onDone={(s) => <SaveCode code={s.done!} title="Your account is ready" />}>
+  <Form action={joinAction} submit="Create account" rules="join" onDone={(s) => <SaveCode code={s.done!} title="Your account is ready" />}>
     {(s) => (
       <>
         <Field name="name" label="Your name or shelter" hint="Shown on your listings." state={s} autoComplete="organization" />
@@ -117,7 +117,7 @@ export const JoinForm = () => (
 );
 
 export const SignInForm = () => (
-  <Form action={signInAction} submit="Sign in">
+  <Form action={signInAction} submit="Sign in" rules="signIn">
     {(s) => (
       <>
         <Field name="email" label="Email" type="email" state={s} autoComplete="email" />
@@ -128,7 +128,7 @@ export const SignInForm = () => (
 );
 
 export const RecoverForm = () => (
-  <Form action={recoverAction} submit="Set new password" onDone={(s) => <SaveCode code={s.done!} title="Your password is changed" />}>
+  <Form action={recoverAction} submit="Set new password" rules="recover" onDone={(s) => <SaveCode code={s.done!} title="Your password is changed" />}>
     {(s) => (
       <>
         <Field name="email" label="Email" type="email" state={s} autoComplete="email" />
@@ -140,7 +140,7 @@ export const RecoverForm = () => (
 );
 
 export const EmailLinkForm = () => (
-  <Form action={emailLink} submit="Email me a link" once>
+  <Form action={emailLink} submit="Email me a link" once rules="email">
     {(s) => <Field name="email" label="Email" type="email" state={s} autoComplete="email" />}
   </Form>
 );
@@ -167,7 +167,7 @@ export function EmailedLink({ link, works, kind }: { link: string; works: boolea
   return (
     <>
       <h1 className="calm">Set a new password</h1>
-      <Form action={recoverLinkAction} submit="Set new password" onDone={(s) => <SaveCode code={s.done!} title="Your password is changed" />}>
+      <Form action={recoverLinkAction} submit="Set new password" rules="newPassword" onDone={(s) => <SaveCode code={s.done!} title="Your password is changed" />}>
         {(s) => (
           <>
             <input type="hidden" name="link" value={link} />
@@ -194,7 +194,7 @@ export function ProofFields() {
 export const ReceiptField = () => <Field name="receipt" label="Number on your receipt" hint="From the payment page, your bank or the confirmation email." state={{}} required minLength={4} maxLength={60} autoComplete="off" />;
 
 export const MessageForm = () => (
-  <Form action={sendMessage} submit="Send message" once>
+  <Form action={sendMessage} submit="Send message" once rules="message">
     {(s) => (
       <>
         <Field name="name" label="Your name" state={s} autoComplete="name" />
@@ -215,7 +215,7 @@ function PetFacts({ s, v = {} }: { s: FormState; v?: Known }) {
       <Choices name="species" label="Kind" state={s} value={str('species')} options={[['dog', 'Dog', 'dog'], ['cat', 'Cat', 'cat']]} />
       <div className="form-row">
         <Field name="years" label="Age in years" state={s} value={str('years') ?? '0'} inputMode="numeric" />
-        <Field name="months" label="and months" state={s} value={str('months') ?? '0'} inputMode="numeric" />
+        <Field name="months" label="And months" state={s} value={str('months') ?? '0'} inputMode="numeric" />
       </div>
       <Choices name="sex" label="Sex" state={s} value={str('sex')} options={[['female', 'Female'], ['male', 'Male']]} />
       <Choices name="size" label="Size when grown" state={s} value={str('size')} options={[['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']]} />
@@ -279,7 +279,7 @@ function Pictures({ state, known, onBusy }: { state: FormState; known: boolean; 
 export function PetForm({ known, area }: { known?: Known; area?: string }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Form action={savePet} submit={known ? 'Save changes' : 'List this pet'} wait={busy}>
+    <Form action={savePet} submit={known ? 'Save changes' : 'List this pet'} wait={busy} rules="pet">
       {(s) => (
         <>
           {known && <input type="hidden" name="id" value={String(known.id)} />}
@@ -296,17 +296,18 @@ export function PetForm({ known, area }: { known?: Known; area?: string }) {
 
 export function EstimateForm() {
   const [state, run] = useActionState<Estimate, FormData>(estimate, {});
+  const { state: checked, onChange, onBlur } = usePatience(state, 'pet');
   const answer = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (state.home30 !== undefined) { answer.current?.focus({ preventScroll: true }); answer.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   }, [state]);
   return (
     <div className="two start">
-      <form action={run} className="form" noValidate>
-        <PetFacts s={state} v={{ species: 'dog', years: 4, sex: 'female', size: 'medium', coat: 'short', health: 'healthy', fee: 280 }} />
+      <form action={run} className="form" noValidate onChange={onChange} onBlur={onBlur}>
+        <PetFacts s={checked} v={{ species: 'dog', years: 4, sex: 'female', size: 'medium', coat: 'short', health: 'healthy', fee: 280 }} />
         <div className="form-row">
-          <Field name="photos" label="Photos" state={state} value="2" inputMode="numeric" />
-          <Field name="words" label="Words in the story" state={state} value="30" inputMode="numeric" />
+          <Field name="photos" label="Photos" state={checked} value="2" inputMode="numeric" />
+          <Field name="words" label="Words in the story" state={checked} value="30" inputMode="numeric" />
         </div>
         <Submit>Estimate the wait</Submit>
       </form>

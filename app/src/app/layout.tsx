@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Logo } from '@/components/Logo';
-import { CookieNotice, Floating, Header, KeepTags } from '@/components/Shell';
+import { CookieNotice, Floating, Header, KeepTags, Steps } from '@/components/Shell';
 import { currentUser } from '@/lib/auth';
 import { UPDATED } from '@/lib/content';
 import { day } from '@/lib/dates';
@@ -33,7 +33,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
         <a className="skip" href="#content">Skip to content</a>
         {!env.live && <aside className="notice" aria-label="About this site"><p className="wrap">{real ? 'The fund and the example pets use test money. A promise for any other pet is real money, paid to its rescuer.' : 'Test site. The pets are examples and no real money is taken.'}</p></aside>}
         <Header signedIn={!!user} />
-        <main id="content" tabIndex={-1} style={{ outline: 0 }}>{children}</main>
+        <main id="content" tabIndex={-1} style={{ outline: 0 }}><Steps>{children}</Steps></main>
         <Footer />
         <Floating />
         {!jar.has('cookies') && <CookieNotice />}

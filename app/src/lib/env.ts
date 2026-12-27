@@ -1,5 +1,4 @@
 import 'server-only';
-import { model } from './model';
 
 /** Settings come from the environment only. Nothing secret is ever sent to the browser. */
 function read(name: string): string {
@@ -43,5 +42,5 @@ export function configProblem(): string | null {
   return null;
 }
 
-/** With real money, the fund never promises more than it holds until the model has been trained on real listings. */
-export const stretchAllowed = !env.live || model.trainedOn === 'petfinder';
+/** With real money, the fund never promises more than it holds unless its holder turns that on. The listings behind the model are years old. */
+export const stretchAllowed = !env.live || read('FUND_STRETCH') === 'on';

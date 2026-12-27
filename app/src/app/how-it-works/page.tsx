@@ -49,7 +49,7 @@ export default async function How() {
       <section className="section field" id="fund"><div className="wrap two start">
         <h2>How much the fund can promise</h2>
         <div className="prose">
-          <p>Every covered pet has an estimated chance of being adopted within {RULES.coverDays} days. The fund uses the chance with the fee already covered, which is higher, because an adopter then pays less or nothing. From those chances it works out every possible total it might have to pay, and how likely each one is.</p>
+          <p>Every covered pet has an estimated chance of being adopted within {RULES.coverDays} days. Past listings do not show that covering a fee brings an adoption sooner. In case it does, the fund plans for a slightly higher chance than the one on the pet’s page. From those chances it works out every possible total it might have to pay, and how likely each one is.</p>
           <p>A new cover opens only if the money held would be enough 99 times in 100. Two margins make that stricter: each chance is raised by {Math.round((RULES.stress - 1) * 100)}%, and one month in five is treated as unusually busy.</p>
           <p>Whatever the sums say, the fund never promises more than {RULES.maxStretch} times what it holds. If a payout ever cannot be made on the day, it is first in line for the next gift and no new cover opens until it is paid.</p>
         </div>
@@ -67,7 +67,7 @@ export default async function How() {
             <div className="row"><dt>Same question, still waiting after 100 days</dt><dd className="end">{percent(m.wait100_auc!)} of the time</dd></div>
             <div className="row"><dt>Average gap between the chance given and what happened</dt><dd className="end">{(m.home30_error! * 100).toFixed(1)} points</dd></div>
             <div className="row"><dt>Months in a test of {m.fund_months} when the fund ran short</dt><dd className="end">{Math.round(m.fund_months_short! * m.fund_months!)}</dd></div>
-            <div className="row"><dt>The same, if covering a fee helped twice as much as we expect</dt><dd className="end">{Math.round(m.fund_months_short_doubled! * m.fund_months!)}</dd></div>
+            <div className="row"><dt>The same, with twice the extra adoptions we allow for</dt><dd className="end">{Math.round(m.fund_months_short_doubled! * m.fund_months!)}</dd></div>
           </dl>
           <p className="small muted">A coin toss would be right 50% of the time. Model {model.version}, {day(model.trainedAt)}.</p>
           <Out className="link" href="https://github.com/Charliewonders/Waivnest/tree/main/notebook">Open the notebook <Icon name="arrow" size={20} /></Out>
@@ -76,7 +76,7 @@ export default async function How() {
           <svg className="curve" viewBox="0 0 460 340" role="img" aria-label="Chance given against the share that was adopted, in ten groups. The points sit close to the line of a perfect match.">
             <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} stroke="var(--muted)" strokeDasharray="4 6" />
             <path d={`M${x(0)} ${y(1)}V${y(0)}H${x(1)}`} fill="none" stroke="var(--ink)" />
-            {model.curve.map((c) => <circle key={c.predicted} cx={x(c.predicted)} cy={y(c.actual)} r={7} fill="var(--action)"><title>{`Given ${percent(c.predicted)}, happened ${percent(c.actual)}`}</title></circle>)}
+            {model.curve.map((c) => <circle key={c.predicted} cx={x(c.predicted)} cy={y(c.actual)} r={7} fill="var(--ink)"><title>{`Given ${percent(c.predicted)}, happened ${percent(c.actual)}`}</title></circle>)}
             {[0, 0.5, 1].map((t) => <g key={t}><text x={x(t)} y={322} textAnchor="middle">{percent(t)}</text>{t > 0 && <text x={34} y={y(t) + 4} textAnchor="end">{percent(t)}</text>}</g>)}
           </svg>
           <figcaption className="small muted">Across: the chance given. Up: the share really adopted. On the line is a perfect match.{!real && ' Practice listings.'}</figcaption>
@@ -86,7 +86,9 @@ export default async function How() {
         <h2>What it does not know</h2>
         <div className="prose">
           <p>The estimates use facts in the listing: kind, age, size, coat, health, vaccinations, fee, photos and the length of the story. They do not see the pet’s temper, the photo itself or who walks in tomorrow.</p>
-          <p>{patterns} They do not prove that covering a fee causes an adoption. Only a trial that covers some pets and not others, picked at random, would show that.</p>
+          <p>{patterns}</p>
+          {real && <p>We compared {m.fee_pets!.toLocaleString('en-MY')} past listings, like with like. Pets without a fee were adopted within 30 days {(m.fee_effect! * 100).toFixed(1)} points more often, but the true gap could be anywhere from {(-m.fee_low! * 100).toFixed(1)} points less to {(m.fee_high! * 100).toFixed(1)} points more. So we cannot say that covering a fee brings an adoption sooner. Only a trial that covers some pets and not others, picked at random, would show that.</p>}
+          <p>What a cover does for certain is narrower. A rescuer gets back money already spent on the pet, and a donor’s money is spent only when a pet goes home.{real && <> In a test of {m.fund_months} months on past listings, paying every fee in advance took {rm(Math.round(m.fund_grant_cost!) * 100)} for each pet that went home. Paying only after the adoption took {rm(Math.round(m.fund_cover_cost!) * 100)}.</>}</p>
           <p><Link className="link" href="/estimate">Try it on a pet of your own <Icon name="arrow" size={20} /></Link></p>
         </div>
       </div></section>

@@ -45,6 +45,6 @@ for (const who of ['nobody@example.com', email]) {
   ok(await see('If this email has an account'), `the answer is the same for ${who === email ? 'a known' : 'an unknown'} email`);
 }
 await p.goto(await last('recover')); await p.getByLabel('New password').fill('a newer password 9'); await p.getByRole('button', { name: 'Set new password' }).click();
-ok(await see('Your password is changed') && /^[A-Z2-9-]{23}$/.test((await p.locator('.panel.big').textContent()).trim()), 'the link sets a new password and shows the new recovery code');
+ok(await see('Your password is changed') && /^[A-Z2-9-]{24}$/.test((await p.locator('.panel.big').textContent()).trim()), 'the link sets a new password and shows the new recovery code');
 ok(!inbox.includes('nobody@example.com'), 'an email without an account gets nothing');
 await finish(b);

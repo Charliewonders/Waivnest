@@ -42,9 +42,9 @@ Every change to money runs inside one database transaction with one lock, so two
 
 ## How much the fund may promise
 
-Each cover has a chance of being used. The fund uses the chance with the fee already covered, which is higher than the one for the listing as it stands. From all of them the fund works out every total it might have to pay and how likely each one is. A cover from shared money opens only if that money would be enough 99 times in 100, after two safety margins: every chance is raised by a tenth, and one month in five is treated as unusually busy. It never promises more than twice what it holds.
+Each cover has a chance of being used. Past listings do not show that covering a fee brings an adoption sooner. In case it does, the fund counts with the higher of two chances: the one for the listing as it stands, and the one for the same pet with no fee to pay. From all of them the fund works out every total it might have to pay and how likely each one is. A cover from shared money opens only if that money would be enough 99 times in 100, after two safety margins: every chance is raised by a tenth, and one month in five is treated as unusually busy. It never promises more than twice what it holds.
 
-With real payments on, the fund promises no more than it holds until the model has been trained on real PetFinder.my listings. The code enforces this in `app/src/lib/env.ts`.
+With real money the fund promises no more than it holds. The organisation that holds the fund can turn the stretch on with `FUND_STRETCH=on`, and should do that only once the estimates have been checked on recent adoptions, because the listings behind the model are years old. The code is in `app/src/lib/env.ts`.
 
 ## The public ledger
 

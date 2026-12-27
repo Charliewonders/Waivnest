@@ -1,14 +1,10 @@
 # Waivnest: adoption fees that are paid only when a pet goes home
 
-Draft for the Kaggle writeup. Lines marked **[real data]** wait for the notebook to be run on the competition data. Until then the numbers come from practice data and prove only that the code works.
-
 ## The problem
 
-An adoption fee pays for the vaccine, the neutering and the food that a rescuer has already bought. It can also stop an adoption. SPCA Selangor lists RM 280 for a cat and RM 350 for a dog.
+An adoption fee pays for the vaccine, the neutering and the food that a rescuer has already bought. SPCA Selangor lists RM 280 for a cat and RM 350 for a dog. When the fee is dropped, the rescuer loses that money.
 
-Dropping the fee helps. During fee-waived cat events studied by the ASPCA, adoptions rose by half, and the pets stayed in their homes as often as others did ([ASPCApro](https://www.aspcapro.org/resource/research-shows-why-shelters-should-offer-free-cat-adoptions)). But then the rescuer loses the money.
-
-Donors could pay the fee instead. Today a donor who pays in advance pays whether or not the pet is ever adopted, and rarely hears what happened.
+Donors could pay it instead. Today a donor who pays in advance pays whether or not the pet is ever adopted, and rarely hears what happened.
 
 ## The idea
 
@@ -20,27 +16,29 @@ The donor's receipt names the pet that went home with their money. Every gift, c
 
 Some shelters already have a donation page. For their pets, a donor makes a promise instead: nothing is paid today, and once the pet has been home for 14 days the donor pays the shelter directly. This needs nobody to hold money, so it works with real money now.
 
+**What we do not claim.** We looked for proof that a pet without a fee goes home sooner. The listings do not show it. So Waivnest promises two things that hold either way: a rescuer is paid back for care already given, and a donor's money is spent only when a pet goes home.
+
 ## Why it needs a model
 
 Many covers are never used, because the pet is not adopted in time. So a fund can promise more than it holds. If it promises too much, a rescuer is not paid. The safe amount depends on one number for each pet: the chance of a home within 30 days.
 
-The usual way to use `AdoptionSpeed` is to rank pets by how long they may wait. We do that too, to choose who is covered first. The harder question is whether the chance itself is right, because money depends on it. If the model says 40%, about 40 in 100 such pets should go home.
+The usual way to use `AdoptionSpeed` is to rank pets. We do that too, to choose who is covered first. The harder question is whether the chance itself is right, because money depends on it. If the model says 40%, about 40 in 100 such pets should go home.
 
 ## The data work
 
-**Two questions.** Adopted within 30 days, and still waiting after 100 days. The edges match the classes in `AdoptionSpeed`.
+**Two questions.** Adopted within 30 days, and still waiting after 100 days.
 
-**Tested on new rescuers.** One rescuer often posts many similar pets. Each rescuer is kept on one side of every split, so the score shows how the model does with rescuers it has never seen.
+**Tested on new rescuers.** One rescuer often posts many similar pets. Each rescuer is kept on one side of every split.
 
 **Facts a rescuer has on day one.** Kind, age, size, coat, health, vaccination, fee, photos and length of the story. Two rules hold: a higher fee may not raise the chance, and more photos may not lower it.
 
-**A choice made by rule.** We compare the average, a logistic regression and boosted trees. The one with the lowest log loss on unseen rescuers runs on the website. The notebook also checks whether the words of the story add anything. **[real data]**
+**A choice made by rule.** We compare the average, a logistic regression and boosted trees. The one with the lowest log loss on unseen rescuers runs on the website. On the 14,993 real listings, boosted trees won both questions. Given one pet adopted within 30 days and one that was not, the model picks the right one 67% of the time (95% range 66% to 69%). For still waiting after 100 days it is 72% (70% to 73%).
 
-**Chances that can be trusted.** Scores are corrected on other rescuers' pets and checked in ten groups. On practice data the average gap between the chance given and what happened is 1.5 points. **[real data]**
+**Chances that can be trusted.** Scores are corrected on other rescuers' pets and checked in ten groups. The average gap between the chance given and what happened is 0.8 points.
 
-**What a fee does.** Pets with a fee differ from pets without one, so we compare like with like, with a doubly robust estimate and a test of how strong a hidden trait would have to be to undo it. This is a pattern in old listings, not proof. **[real data]**
+**What a fee does.** Pets with a fee differ from pets without one, so we compare like with like, with a doubly robust estimate. Among 14,988 comparable pets, those without a fee were adopted within 30 days 2.0 points more often, but the 95% range runs from 2.0 points less to 5.8 points more. Zero is inside it. The site says plainly that we do not know.
 
-**The fund, tested.** For any set of covers we work out the exact spread of what the fund may have to pay, and hold enough for 99 months in 100. A covered pet costs its adopter less, so the fund plans with the higher chance that comes with a covered fee. Two margins make it stricter: every chance is raised by a tenth, and one month in five counts as unusually busy. In 400 simulated months on practice data, the fund covered RM 1.23 of fees for each ringgit held and never ran short. With the effect of covering a fee doubled, it ran short in 1 month. **[real data]**
+**The fund, tested.** For any set of covers we work out the exact spread of what the fund may have to pay, and hold enough for 99 months in 100. In case covering a fee does bring more adoptions, the fund plans with a higher chance than the listing alone gives. Two margins make it stricter: every chance is raised by a tenth, and one month in five counts as unusually busy. In 400 simulated months on listings the model had not trained on, the fund promised RM 1.26 of fees for each ringgit held and ran short in 2 of them, which is 0.5%. It spent RM 111 for each covered pet that went home. Paying every fee in advance spent RM 243. That is what a gift pays for, not the price of causing an adoption.
 
 The trained model is a small file of numbers. The website runs it directly, and a test checks that the website and the notebook give the same answers.
 
@@ -64,7 +62,7 @@ The site works on a phone, in light and dark, from the keyboard and with a scree
 
 The key has to belong to the organisation that holds the fund, such as PetFinder.my or a registered shelter. We will not collect donations for somebody else. Stripe does not allow it, Malaysia asks such platforms to register, and donors should not have to trust us.
 
-With real money in it, the fund promises no more than it holds until the model has been trained on real listings. The code enforces this.
+With real money in it, the fund promises no more than it holds, because the listings behind the model are years old. The organisation that holds the fund can turn the stretch on after checking the estimates on recent adoptions.
 
 ## Cost per 1,000 active users
 
@@ -81,11 +79,11 @@ Waivnest takes no share. If PetFinder.my ran it, a donor could choose to add a s
 
 ## How PetFinder.my could use it
 
-PetFinder.my already has the listings, the rescuers and a record of adoptions. A first trial could be small: a RM 5,000 fund and one state for 90 days. Half of the eligible pets, chosen at random, get a cover. That would answer what old listings cannot: whether covering a fee causes more adoptions, and how many.
+PetFinder.my already has the listings, the rescuers and a record of adoptions. A first trial could be small: a RM 5,000 fund and one state for 90 days. Half of the eligible pets, chosen at random, get a cover. That would answer what old listings cannot: whether covering a fee causes more adoptions, and how many. The result should be published either way.
 
 ## Limits
 
-- The records say when a pet was adopted, not why.
+- We found no clear sign that a fee slows an adoption. The records say when a pet was adopted, not why.
 - The listings are years old and the model needs recent ones before real money depends on it.
 - The model does not see temper or the photo itself.
 - Nothing can force a donor to keep a promise.

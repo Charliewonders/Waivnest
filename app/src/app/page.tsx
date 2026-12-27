@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { blurred } from '@/components/blur';
 import { Icon } from '@/components/Icon';
 import { LedgerTable } from '@/components/Ledger';
 import { MoneyPath } from '@/components/MoneyPath';
@@ -37,7 +38,7 @@ export default async function Home() {
             </div>
           </div>
           <div className="hero-photo">
-            <Image src="/pets/hero-cat.webp" alt={star ? `${star.name}, a ginger cat, looking down to one side` : 'A ginger cat looking down to one side'} fill priority sizes="(min-width: 900px) 48vw, 100vw" />
+            <Image src="/pets/hero-cat.webp" alt={star ? `${star.name}, a ginger cat, looking down to one side` : 'A ginger cat looking down to one side'} fill priority {...blurred('/pets/hero-cat.webp')} sizes="(min-width: 900px) 48vw, 100vw" />
             <Tag3D fee={star ? rm(star.fee_sen) : rm(28_000)} name={star?.name ?? 'Your pet'} covered={!!star && !!(star.cover_sen || star.promise_until)} />
           </div>
         </div>
@@ -81,11 +82,11 @@ export default async function Home() {
 
       <section className="section" aria-labelledby="rescuer">
         <div className="wrap two">
-          <div className="pet" style={{ order: 1 }}><div className="photo" style={{ aspectRatio: '3 / 2' }}><Image src="/pets/animal-06.webp" alt="A cream dog lying down with its paws crossed" fill sizes="(min-width: 900px) 580px, 100vw" style={{ objectPosition: '50% 45%' }} /></div></div>
+          <div className="pet" style={{ order: 1 }}><div className="photo" style={{ aspectRatio: '3 / 2' }}><Image src="/pets/animal-06.webp" alt="A cream dog lying down with its paws crossed" fill {...blurred('/pets/animal-06.webp')} sizes="(min-width: 900px) 580px, 100vw" style={{ objectPosition: '50% 45%' }} /></div></div>
           <div className="stack">
             <h2 id="rescuer">Caring for a pet that needs a home?</h2>
             <p className="lead">List it here. If a donor promises its fee or the fund covers it, you are paid when it goes home.</p>
-            <div className="actions"><Link className="button" href="/join">List a pet</Link><Link className="link" href="/estimate">Estimate its wait first <Icon name="arrow" size={20} /></Link></div>
+            <div className="actions"><Link className="button plain" href="/join">List a pet</Link><Link className="link" href="/estimate">Estimate its wait first <Icon name="arrow" size={20} /></Link></div>
           </div>
         </div>
       </section>

@@ -2,12 +2,12 @@ export const DAY = 86_400_000;
 const ZONE = 'Asia/Kuala_Lumpur';
 
 export function day(date: Date | string): string {
-  return new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: ZONE });
+  return new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: ZONE }).replaceAll(' ', '\u00a0'); // a date never breaks over two lines
 }
 
 export function dayTime(date: Date | string): string {
   return new Date(date).toLocaleString('en-GB', {
-    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONE,
+    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONE,
   });
 }
 

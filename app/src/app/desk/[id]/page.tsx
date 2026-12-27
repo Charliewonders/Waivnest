@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { deskAction } from '@/app/actions';
-import { ConfirmForm, CopyButton, Success } from '@/components/Form';
+import { ConfirmForm, CopyButton, Form, Success } from '@/components/Form';
 import { PetForm } from '@/components/forms';
 import { Out } from '@/components/Out';
 import { requireUser } from '@/lib/auth';
@@ -13,8 +13,9 @@ import { env } from '@/lib/env';
 import { mailOn } from '@/lib/mail';
 import { basis, improvements } from '@/lib/model';
 import { rm } from '@/lib/money';
+import { showPhone } from '@/lib/phone';
 import { percent } from '@/lib/percent';
-import { chanceNow, facts, ownPet } from '@/lib/pets';
+import { facts, ownPet } from '@/lib/pets';
 import { messageLink } from '@/lib/promises';
 import { RULES } from '@/lib/rules';
 import { freshen } from '@/lib/service';
@@ -46,7 +47,7 @@ function PromisedFee({ promise: p, pet }: { promise: Promised; pet: string }) {
   return (
     <section className="stack">
       <h2>{gone ? `The fee of ${sum}` : title}</h2><p>{text}</p>
-      {!gone && p.status !== 'kept' && <p className="muted">{p.contact}</p>}
+      {!gone && p.status !== 'kept' && <p className="muted">{showPhone(p.contact)}</p>}
       {p.status !== 'kept' && <div className="actions">
         {['due', 'sent', 'asked', 'missed'].includes(p.status) && <ConfirmForm action={deskAction} fields={{ ...fields, step: 'received' }} open="Money received" title={`Did ${sum} arrive?`} body="Confirm only after you see it in your account. The ledger line cannot be changed afterwards." confirm="Yes, it arrived" plain={false} />}
         {say && !gone && ['new', 'due', 'missed'].includes(p.status) && <Out className={`button compact${p.status === 'new' ? '' : ' plain'}`} href={say}>Write to {p.donor_name}</Out>}
@@ -86,7 +87,7 @@ export default async function Manage({ params, searchParams }: PageProps<'/desk/
             {canUndo && <div className="actions"><ConfirmForm action={deskAction} fields={{ step: 'returned', id: pet.id }} open={`${pet.name} came back`} title={`List ${pet.name} again?`} body={`${pet.name} goes back on the list, and nobody owes anything for this adoption.`} confirm={`List ${pet.name} again`} /></div>}</section>}
           {promise && (pet.status === 'adopted' || promise.status === 'open') && <PromisedFee promise={promise} pet={pet.name} />}
           {pet.status !== 'adopted' && !pet.promise_until && promises.filter((p) => p.status === 'new').map((p) => <PromisedFee key={p.id} promise={p} pet={pet.name} />)}
-          {chosen && <section className="stack"><h2>{chosen.name} is adopting {pet.name}</h2><p>{chosen.contact}</p>
+          {chosen && <section className="stack"><h2>{chosen.name} is adopting {pet.name}</h2><p>{showPhone(chosen.contact)}</p>
             {chosen.rescuer_confirmed_at ? <p className="message">You have confirmed. {chosen.name} confirms next, from their own link.</p> : (
               <div className="actions">
                 <ConfirmForm action={deskAction} fields={{ step: 'confirm', id: chosen.id }} open="Pet has gone home" title={`Has ${pet.name} gone home?`} body={`Confirm once ${chosen.name} has taken ${pet.name} home. The adoption is complete when they confirm too.`} confirm="Yes, confirm the adoption" plain={false} />
@@ -95,16 +96,16 @@ export default async function Manage({ params, searchParams }: PageProps<'/desk/
           {pet.status === 'listed' && <section className="stack"><h2>Requests</h2>
             {open.length ? <ul className="rows">{open.map((r) => (
               <li key={r.id} style={{ padding: '20px 0', borderBottom: '1px solid var(--line)' }} className="stack">
-                <p><span className="strong">{r.name}</span>, lives in {r.home === 'house' ? 'a house' : r.home === 'flat' ? 'a flat' : 'another kind of home'}<br /><span className="muted">{r.contact}, {day(r.created_at)}</span></p>
+                <p><span className="strong">{r.name}</span>, lives in {r.home === 'house' ? 'a house' : r.home === 'flat' ? 'a flat' : 'another kind of home'}<br /><span className="muted">{showPhone(r.contact)}, {day(r.created_at)}</span></p>
                 {r.message && <p style={{ whiteSpace: 'pre-line' }}>{r.message}</p>}
-                <ConfirmForm action={deskAction} fields={{ step: 'choose', id: r.id }} open="Choose this home" title={`Choose ${r.name} for ${pet.name}?`} body="New requests close while you arrange it. You can list the pet again if it does not work out." confirm={`Choose ${r.name}`} />
+                <ConfirmForm action={deskAction} fields={{ step: 'choose', id: r.id }} open="Choose this home" title={`Choose ${r.name} for ${pet.name}?`} body={`${r.name}’s page tells them at once, and new requests close. You can list ${pet.name} again if it does not work out.`} confirm={`Choose ${r.name}`} />
               </li>))}</ul> : <p className="empty">No requests yet. Share the listing link to bring people here.</p>}</section>}
           {editable && <section className="stack-l"><h2>Change the listing</h2>
             <PetForm known={{ id: pet.id, name: pet.name, species: pet.species, years: Math.floor(pet.age_months / 12), months: pet.age_months % 12, sex: pet.sex, size: pet.size, coat: pet.coat, mixed: pet.mixed, health: pet.health, vaccinated: pet.vaccinated, dewormed: pet.dewormed, sterilised: pet.sterilised, fee: pet.fee_sen / 100, area: pet.area, story: pet.story }} />
-            <ConfirmForm action={deskAction} fields={{ step: 'withdraw', id: pet.id }} open="Remove listing" title={`Remove ${pet.name}’s listing?`} body="It disappears from Waivnest and cannot be brought back. You can list the pet again later." confirm="Remove listing" /></section>}
+            <Form action={deskAction} submit="Remove listing" compact plain className=""><input type="hidden" name="step" value="withdraw" /><input type="hidden" name="id" value={pet.id} /></Form></section>}
         </div>
         {pet.status !== 'adopted' && <aside className="panel stack-l">
-          <div className="stack"><h3>{percent(chanceNow(pet))} chance of a home within 30 days</h3><div className="meter"><div className="bar" aria-hidden="true"><span style={{ width: percent(chanceNow(pet)) }} /></div></div>
+          <div className="stack"><h3>{percent(pet.p30)} chance of a home within 30 days</h3><div className="meter"><div className="bar" aria-hidden="true"><span style={{ width: percent(pet.p30) }} /></div></div>
             <p className="small muted">{basis}</p>
             <p>{pet.promise_until ? `A donor has promised the fee until ${day(pet.promise_until)}. The listing cannot be changed until then.` : pet.cover_sen ? `A cover of ${rm(pet.cover_sen)} is open until ${day(pet.cover_until!)}. The listing cannot be changed while it is open.` : pet.fee_sen ? (pet.direct ? 'No donor has promised the fee yet. Share the listing link to find one.' : pet.fund ? 'No cover is open yet. Longer expected waits go first.' : 'Donors can promise the fee once your payment page has been checked.') : 'This pet has no fee, so it needs no cover.'}</p></div>
           {!!ideas.length && pet.status === 'listed' && <div><h3 style={{ marginBottom: 12 }}>What goes with a better chance</h3><dl className="rows">{ideas.map((c) => <div className="row" key={c.text}><dt>{c.text}</dt><dd className="end">{percent(c.home30)}</dd></div>)}</dl></div>}

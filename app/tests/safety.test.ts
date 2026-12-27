@@ -92,7 +92,7 @@ describe('1. email', () => {
     const link = linkIn(inbox.find((m) => m.includes('Set a new'))!, 'recover');
     expect(await auth.linkWorks(link, 'password')).toBe(true);
     expect(await auth.linkWorks(link, 'email')).toBe(false);
-    expect(await auth.recoverByLink(link, 'second password')).toMatch(/^\w{5}-/);
+    expect(await auth.recoverByLink(link, 'second password')).toMatch(/^\w{4}-/);
     await expect(auth.recoverByLink(link, 'third password')).rejects.toThrow(/used or is too old/);
     await expect(auth.signIn('mei@example.com', 'first password')).rejects.toThrow(s.Problem);
     await auth.signIn('mei@example.com', 'second password');
@@ -358,9 +358,9 @@ describe('5. "the money never arrived"', () => {
 describe('6. the sign-up form', () => {
   const join = (password: string) => auth.join({ name: 'Mei', email: 'mei@example.com', area: '', password });
   it('answers the same whether or not the email has an account', async () => {
-    expect(await join('first password')).toMatch(/^\w{5}-/);
+    expect(await join('first password')).toMatch(/^\w{4}-/);
     jar.clear();
-    expect(await join('another password')).toMatch(/^\w{5}-/);
+    expect(await join('another password')).toMatch(/^\w{4}-/);
     expect(await sql`select 1 from waivnest.users where email = 'mei@example.com'`).toHaveLength(2);
   });
   it('does the same amount of work both times, so a stopwatch learns nothing', async () => {
@@ -381,7 +381,14 @@ describe('6. the sign-up form', () => {
     await auth.recover('mei@example.com', first, 'third password');
     await auth.signIn('mei@example.com', 'another password');
     await expect(auth.signIn('mei@example.com', 'first password')).rejects.toThrow(s.Problem);
-    await auth.recover('mei@example.com', second, 'fourth password');
+    await auth.recover('mei@example.com', ` ${second.replaceAll('-', ' ').toLowerCase()} `, 'fourth password');
+  });
+  it('still takes a recovery code from before the groups became four long', async () => {
+    await join('first password');
+    const { hashSecret } = await import('@/lib/tokens');
+    await sql`update waivnest.users set recovery_hash = ${await hashSecret('ABCDE-FGHJK-MNPQR-STUVW')} where email = 'mei@example.com'`;
+    await auth.recover('mei@example.com', 'abcde fghjk mnpqr stuvw', 'second password');
+    await auth.signIn('mei@example.com', 'second password');
   });
   it('signs in instead of making a third account when both email and password are known', async () => {
     await join('first password');

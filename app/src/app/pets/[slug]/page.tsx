@@ -10,7 +10,7 @@ import { ageOld, day, daysBetween } from '@/lib/dates';
 import { env } from '@/lib/env';
 import { rm } from '@/lib/money';
 import { basis, percent } from '@/lib/model';
-import { chanceNow, donorPath, needsDonor, petBySlug, photoUrls } from '@/lib/pets';
+import { donorPath, needsDonor, petBySlug, photoUrls } from '@/lib/pets';
 import { RULES } from '@/lib/rules';
 import { freshen } from '@/lib/service';
 
@@ -83,8 +83,8 @@ export default async function PetPage({ params }: PageProps<'/pets/[slug]'>) {
 
           {pet.status !== 'adopted' && (
             <section className="panel stack" aria-labelledby="chance">
-              <h2 id="chance" className="name">{percent(chanceNow(pet))} chance of a home within 30 days</h2>
-              <div className="meter"><div className="bar" aria-hidden="true"><span style={{ width: percent(chanceNow(pet)) }} /></div></div>
+              <h2 id="chance" className="name">{percent(pet.p30)} chance of a home within 30 days</h2>
+              <div className="meter"><div className="bar" aria-hidden="true"><span style={{ width: percent(pet.p30) }} /></div></div>
               <p className="small muted">{basis} {percent(pet.p100)} chance of still waiting after 100 days. <Link href="/how-it-works#estimates">How good is it?</Link></p>
             </section>
           )}

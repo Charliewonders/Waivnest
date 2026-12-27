@@ -12,6 +12,7 @@ import { db } from '@/lib/db';
 import { env } from '@/lib/env';
 import { mailOn } from '@/lib/mail';
 import { rm } from '@/lib/money';
+import { showPhone } from '@/lib/phone';
 import { RULES } from '@/lib/rules';
 import { freshen } from '@/lib/service';
 
@@ -35,7 +36,7 @@ export default async function PromisePage({ params }: PageProps<'/promise/[token
   const owed = p.status === 'due' || p.status === 'missed';
   const byMail = mailOn() && p.contact.includes('@');
   const words = {
-    new: ['Answer one message to start your promise', `${byMail ? `We sent an email to ${p.contact}` : `${p.rescuer} writes to you at ${p.contact}`}. Open the link in it by ${day(p.expires_at)}. Until then your promise does not count.`],
+    new: ['Answer one message to start your promise', `${byMail ? `We sent an email to ${p.contact}` : `${p.rescuer} writes to you at ${showPhone(p.contact)}`}. Open the link in it by ${day(p.expires_at)}. Until then your promise does not count.`],
     open: [`You promised ${p.name}’s fee`, `There is nothing to pay yet. If ${p.name} is adopted by ${day(p.expires_at)}, you pay ${sum} to ${p.rescuer} from this page. If not, the promise ends.`],
     home: [`${p.name} has gone home`, `Nothing to pay yet. ${p.pay_from && p.pay_from > new Date() ? `If ${p.name} is still there on ${day(p.pay_from)}, this page shows where to pay the ${sum}.` : `We are checking the adoption. This page shows where to pay once we have.`}`],
     due: [`${p.name} is home. Pay ${sum} to ${p.rescuer}`, `You promised this fee on ${day(p.created_at)}. Please pay by ${p.due_at ? day(p.due_at) : ''}.`],

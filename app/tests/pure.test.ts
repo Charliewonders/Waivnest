@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { applyForm, check, giftForm, petForm } from '@/lib/checks';
+import { applyForm, check, checkField, giftForm, petForm } from '@/lib/checks';
 import { canPromise, cashNeeded, chooseCovers, reach, type Candidate } from '@/lib/fund';
 import { coveredChance, improvements, outlook, outlookFromRow, run, type PetFacts } from '@/lib/model';
-import { parseRinggit, rm } from '@/lib/money';
+import { boxed, parseRinggit, rm } from '@/lib/money';
 import { RULES } from '@/lib/rules';
 import { hashSecret, recoveryCode, saltOf, same } from '@/lib/tokens';
 import parity from './parity.json';
@@ -97,6 +97,22 @@ describe('money given for one pet', () => {
   });
 });
 
+describe('what the site says about a fee', () => {
+  it('never lists a covered fee as a way to a better chance', () => {
+    for (const feeSen of [5000, 28000, 60000]) expect(improvements({ ...pet, feeSen, photoCount: 1, storyLength: 10, dewormed: false, vaccinated: false }).map((c) => c.text).join(' ')).not.toMatch(/fee|cover/i);
+  });
+  it('keeps to the money held when it is real, unless the holder says otherwise', async () => {
+    const { vi } = await import('vitest');
+    const allowed = async (key: string, on: string) => {
+      vi.resetModules(); vi.stubEnv('STRIPE_SECRET_KEY', key); vi.stubEnv('FUND_STRETCH', on);
+      const { stretchAllowed } = await import('@/lib/env'); vi.unstubAllEnvs(); return stretchAllowed;
+    };
+    expect(await allowed('', '')).toBe(true);
+    expect(await allowed('sk_live_x', '')).toBe(false);
+    expect(await allowed('sk_live_x', 'on')).toBe(true);
+  });
+});
+
 describe('the fund plans for the fee being covered', () => {
   it('uses a chance that is never below the listed one', () => {
     for (const feeSen of [0, 5000, 18000, 35000, 60000]) for (const ageMonths of [2, 30, 120]) {
@@ -110,13 +126,27 @@ describe('the fund plans for the fee being covered', () => {
 describe('money and forms', () => {
   it('reads and writes ringgit', () => {
     expect(rm(28000)).toBe('RM\u00a0280'); expect(rm(125050)).toBe('RM\u00a01,250.50');
-    expect(parseRinggit('RM 1,250.50')).toBe(125050);
+    for (const typed of ['RM 1,250.50', ' rm1250.50', '1250.5 ringgit', 'MYR 1,250.50', '1250,50']) expect(parseRinggit(typed)).toBe(125050);
+    expect(parseRinggit('50,00')).toBe(5000); expect(parseRinggit('1,50')).toBe(150); expect(parseRinggit('1,250')).toBe(125000);
+    for (const unclear of ['12,3456', '1.250,50', '1,25,000', 'RM', '5 0 x']) expect(parseRinggit(unclear)).toBeNull();
+    expect([boxed(5000), boxed(5050)]).toEqual(['50', '50.50']);
     for (const bad of ['', '-5', '1.234', 'abc', '1e5', 'NaN', '9999999']) expect(parseRinggit(bad)).toBeNull();
   });
   const form = (o: Record<string, string>) => { const f = new FormData(); Object.entries(o).forEach(([k, v]) => f.set(k, v)); return f; };
   it('refuses gifts outside the limits', () => {
     for (const amount of ['19.99', '0', '25000.01', '-20']) expect(check(giftForm, form({ amount })).ok).toBe(false);
     expect(check(giftForm, form({ amount: '20', pet: '' })).ok).toBe(true);
+  });
+  it('checks one field when somebody leaves it, and tidies what they typed', () => {
+    expect(checkField('promise', 'contact', '012-345 6789')).toEqual({ clean: '+60 12 345 6789' });
+    expect(checkField('join', 'email', 'Sam@Example.com ')).toEqual({ clean: 'sam@example.com' });
+    expect(checkField('join', 'email', 'sam@')?.error).toMatch(/email like/);
+    expect(checkField('join', 'password', 'long enough')).toEqual({});
+    expect(checkField('signIn', 'password', 'anything')).toBeNull(); // never a tick that says a password is right
+    expect(checkField('pet', 'fee', 'RM 120,00')).toEqual({ clean: '120' });
+    expect(checkField('pet', 'years', '4 years')).toEqual({});
+    expect(checkField('pet', 'years', 'abc')?.error).toBeTruthy();
+    expect(checkField('pet', 'unknown', 'x')).toBeNull();
   });
   it('strips hidden characters and keeps passwords out of what is sent back', () => {
     const r = check(applyForm, form({ pet: crypto.randomUUID(), name: 'A\u202eB\u0000C', contact: '0123456789', home: 'house' }));
@@ -139,6 +169,6 @@ describe('secrets', () => {
   it('recovery codes are long and unlike each other', () => {
     const codes = new Set(Array.from({ length: 200 }, recoveryCode));
     expect(codes.size).toBe(200);
-    for (const c of codes) expect(c).toMatch(/^[A-HJKMNP-Z2-9]{5}(-[A-HJKMNP-Z2-9]{5}){3}$/);
+    for (const c of codes) expect(c).toMatch(/^[A-HJKMNP-Z2-9]{4}(-[A-HJKMNP-Z2-9]{4}){4}$/);
   });
 });

@@ -6,7 +6,7 @@ import { db, type Tx } from './db';
 import { env } from './env';
 import { Problem } from './problem';
 import { mailOn, queueMail } from './mail';
-import { hashSecret, recoveryCode, same, saltOf, sha256, token } from './tokens';
+import { hashSecret, recoveryCode, recoveryForms, same, saltOf, sha256, token } from './tokens';
 
 const COOKIE = env.siteUrl.startsWith('https://') ? '__Host-waivnest' : 'waivnest';
 const DAYS = 14;
@@ -114,7 +114,9 @@ async function renew(tx: Tx, userId: string, email: string, password: string): P
 }
 
 export async function recover(email: string, code: string, password: string): Promise<string> {
-  const { user } = await find(db(), email, code.trim().toUpperCase(), 'recovery_hash');
+  // Both forms are always tried, so the time taken says nothing about the account.
+  const tries = await Promise.all(recoveryForms(code).map((c) => find(db(), email, c, 'recovery_hash')));
+  const user = tries.find((t) => t.user)?.user;
   if (!user) throw new Problem('That email and recovery code do not match.');
   const next = await db().begin((tx) => renew(tx, user.id, email, password));
   await startSession(user.id);

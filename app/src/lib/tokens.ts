@@ -4,14 +4,21 @@ export const token = (bytes = 24): string => randomBytes(bytes).toString('base64
 export const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 export const keyed = (text: string, secret: string): string => createHmac('sha256', secret).update(text).digest('hex');
 
-/** Four groups of five letters and digits with no look-alikes, for account recovery. */
+/** Five groups of four letters and digits with no look-alikes, for account recovery. */
 export function recoveryCode(): string {
   const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const out: string[] = [];
   while (out.length < 20) {
     for (const b of randomBytes(32)) if (b < 248 && out.length < 20) out.push(alphabet[b % 31]!);
   }
-  return [0, 5, 10, 15].map((i) => out.slice(i, i + 5).join('')).join('-');
+  return inGroups(out.join(''), 4);
+}
+
+const inGroups = (text: string, size: number): string => text.match(new RegExp(`.{1,${size}}`, 'g'))!.join('-');
+/** The forms a typed code can be stored in, however it was typed. Codes made before 27 Dec 2026 have groups of five. */
+export function recoveryForms(typed: string): string[] {
+  const plain = typed.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return plain ? [inGroups(plain, 4), inGroups(plain, 5)] : [''];
 }
 
 const COST = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };

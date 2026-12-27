@@ -79,8 +79,6 @@ export function facts(p: Pick<Pet, 'species' | 'age_months' | 'sex' | 'size' | '
 export const score = (p: Parameters<typeof facts>[0]) => ({ ...outlook(facts(p)), covered: coveredChance(facts(p)) });
 
 export const photoUrls = (p: Pick<Pet, 'photo_ids' | 'photo_path'>): string[] => (p.photo_path ? [p.photo_path] : p.photo_ids.map((id) => `/photo/${id}`));
-/** The chance to show: once a cover or promise is open, the adopter no longer pays that part of the fee. */
-export const chanceNow = (p: Pick<Pet, 'p30' | 'p30_covered' | 'cover_sen' | 'promise_until'>): number => (p.cover_sen || p.promise_until ? p.p30_covered : p.p30);
 
 /** Can a donor pay this pet's fee now, and where do they start? */
 export const needsDonor = (p: Pet): boolean => p.fee_sen > 0 && !p.cover_sen && !p.promise_until && (p.status === 'listed' || p.status === 'chosen') && (p.fund || (p.direct && p.review === 'approved'));

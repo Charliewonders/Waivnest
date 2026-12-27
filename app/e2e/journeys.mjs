@@ -37,7 +37,7 @@ ok((await donor.locator('dd', { hasText: 'Sam <b>Lee</b>' }).count()) === 1, 'ty
 await donor.getByRole('button', { name: 'Copy private link' }).click();
 ok((await donor.evaluate(() => navigator.clipboard.readText())).includes('/gift/'), 'copy button copies the link');
 await donor.getByRole('button', { name: 'Puteri is adopted' }).click();
-ok(await see(donor, 'Your gift helped Puteri go home'), 'the receipt shows which pet the gift paid for');
+ok(await see(donor, 'Puteri is home. Your gift paid RM'), 'the receipt shows which pet the gift paid for');
 const giftUrl = donor.url();
 await donor.goBack(); await donor.goto(giftUrl);
 await donor.goto(`${base}/ledger`);
@@ -82,7 +82,7 @@ ok((await rescuer.getByLabel('Password', { exact: true }).getAttribute('type')) 
 await rescuer.getByRole('button', { name: 'Create account' }).click();
 await see(rescuer, 'Your account is ready');
 const code = (await rescuer.locator('.panel.big').textContent()).trim();
-ok(/^[A-Z2-9-]{23}$/.test(code), 'a recovery code is shown once');
+ok(/^[A-Z2-9-]{24}$/.test(code), 'a recovery code is shown once');
 await shot(rescuer, 'join-done');
 await rescuer.getByRole('link', { name: 'Go to your pets' }).click();
 await rescuer.getByRole('link', { name: 'List a pet' }).first().click();
@@ -165,10 +165,14 @@ await donor.goto(`${base}/pets/luna`);
 await donor.getByRole('link', { name: 'Promise Luna’s fee' }).click();
 await donor.waitForURL(/\/promise\?/);
 await donor.getByLabel('Your name').fill('Sam Lee');
-await donor.getByLabel('WhatsApp number or email').fill('0123456789');
-await donor.getByRole('button', { name: /^Promise RM/ }).click();
-ok(await see(donor, 'like +60123456789'), 'a number without its country code is refused beside the field');
-await donor.getByLabel('WhatsApp number or email').fill('+60 12 345 6789');
+await donor.getByLabel('WhatsApp number or email').fill('7911 123456');
+await donor.getByLabel('Your name').focus();
+ok(await see(donor, 'with its country code'), 'a mistake is shown when the field is left, before the form is sent');
+await Promise.all([donor.waitForResponse((r) => r.request().method() === 'POST'), donor.getByRole('button', { name: /^Promise RM/ }).click()]); await donor.waitForTimeout(300);
+ok(await see(donor, 'like +60 12 345 6789'), 'a number from an unknown country is refused beside the field');
+await donor.getByLabel('WhatsApp number or email').fill('012-3456789');
+await donor.getByLabel('Your name').focus();
+ok(await donor.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === '+60 12 345 6789'), null, { timeout: 5000 }).then(() => true, () => false), 'a number is tidied however it was typed');
 await donor.getByRole('button', { name: /^Promise RM/ }).click();
 ok(await see(donor, 'You promised Luna’s fee') && await see(donor, 'There is nothing to pay yet'), 'a promise asks for no money');
 await shot(donor, 'promise-open');
@@ -330,6 +334,18 @@ ok((await donor.goto(base + mine)).status() === 404, 'one rescuer cannot open an
 await donor.goto(`${base}/admin`);
 ok(donor.url().endsWith('/desk'), 'the fund desk is closed to rescuers');
 
+// Removing a listing happens at once and can be undone.
+await donor.goto(`${base}/desk/new`);
+await donor.getByLabel('Pet’s name').fill('Susu'); await donor.getByLabel('Photos').setInputFiles(['public/pets/animal-09.webp']);
+for (const t of ['Cat', 'Female', 'Small', 'Healthy']) await donor.locator('.choice', { hasText: t }).first().click();
+await donor.locator('fieldset', { hasText: 'Coat' }).locator('.choice', { hasText: 'Short' }).click();
+await donor.getByLabel('Age in years').fill('2 years'); await donor.getByLabel('Adoption fee in ringgit').fill('RM 90');
+await donor.getByRole('button', { name: 'List this pet' }).click(); await donor.waitForURL(/\/desk\/[0-9a-f-]{36}/);
+await donor.getByRole('button', { name: 'Remove listing' }).click();
+ok(await see(donor, 'Susu’s listing is removed') && !(await donor.locator('a.row', { hasText: 'Susu' }).count()), 'a listing is removed at once');
+await donor.getByRole('button', { name: 'Undo', exact: true }).click();
+ok(await donor.locator('a.row', { hasText: 'Susu' }).waitFor({ timeout: 8000 }).then(() => true, () => false), 'and put back with one tap');
+
 // The fund desk approves a listing and answers a message.
 await adopter.goto(`${base}/help`);
 await adopter.getByText('Who gets paid?').click();
@@ -342,7 +358,7 @@ if (process.env.DATABASE_URL) {
   await sql`update waivnest.users set role = 'admin' where email = ${`other-${tag}@example.com`}`; await sql.end();
   await donor.goto(`${base}/admin`);
   await donor.getByRole('button', { name: 'Mark as answered' }).first().click();
-  await donor.locator('dialog[open]').getByRole('button', { name: 'Mark as answered' }).click();
+  ok(await see(donor, 'Marked as answered.') && await donor.getByRole('button', { name: 'Undo', exact: true }).isVisible(), 'an answered message can be put back');
   await donor.waitForTimeout(800);
   ok(await see(donor, 'No payouts are due'), 'the fund desk opens for an admin');
 await shot(donor, 'admin');

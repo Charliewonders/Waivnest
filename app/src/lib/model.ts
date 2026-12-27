@@ -80,18 +80,20 @@ export function outlookFromRow(row: number[]): Outlook {
 }
 export const outlook = (p: PetFacts): Outlook => outlookFromRow(toRow(p));
 
-/** The chance once the fund has covered the fee. The adopter pays less, so it is never lower, and the fund plans with this one. */
+/**
+ * The chance the fund plans with. Past listings do not show that covering a fee speeds adoption, but if it does,
+ * more fees fall due. So the fund counts with the higher of the two chances. No page shows this one as a benefit.
+ */
 export const coveredChance = (p: PetFacts): number => Math.max(outlook(p).home30, outlook({ ...p, feeSen: Math.max(0, p.feeSen - RULES.maxCoverSen) }).home30);
 
 export interface Change { text: string; home30: number }
 
-/** What a rescuer could change today, and the outlook if they did. */
+/** What a rescuer could change today, and the outlook of listings like that. The fee is left out: the data does not show that it matters. */
 export function improvements(p: PetFacts): Change[] {
   const now = outlook(p).home30;
   const options: [boolean, string, Partial<PetFacts>][] = [
     [p.photoCount < RULES.maxPhotos, `Add photos, up to ${RULES.maxPhotos}`, { photoCount: RULES.maxPhotos }],
     [p.storyLength < 400, 'Write a fuller story, about 80 words', { storyLength: 400 }],
-    [p.feeSen > 0, 'Have the fee covered', { feeSen: Math.max(0, p.feeSen - RULES.maxCoverSen) }],
     [!p.dewormed, 'Deworm', { dewormed: true }],
     [!p.vaccinated, 'Vaccinate', { vaccinated: true }],
   ];

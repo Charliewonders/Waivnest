@@ -160,10 +160,13 @@ describe('promises cannot be bent', () => {
     const contact = (v: string) => promiseForm.safeParse({ pet: crypto.randomUUID(), name: 'Sam', contact: v });
     expect(contact('+60 12-345 6789').data?.contact).toBe('+60123456789');
     expect(contact('Sam@Example.com').data?.contact).toBe('sam@example.com');
-    for (const bad of ['012 345 6789', 'sam', '+60', 'javascript:alert(1)@']) expect(contact(bad).success).toBe(false);
+    for (const typed of ['012 345 6789', '012-3456789', '60123456789', '0060 12 345 6789', '+60 (0)12-345 6789', ' (012) 345.6789 ']) expect(contact(typed).data?.contact).toBe('+60123456789');
+    expect(contact('+44 7911 123456').data?.contact).toBe('+447911123456');
+    for (const bad of ['7911 123456', '03 1234 5678', 'sam', '+60', 'javascript:alert(1)@']) expect(contact(bad).success).toBe(false);
     const page = (url: string) => payPageForm.safeParse({ name: 'Shelter A', url }).success;
     expect(page(PAGE)).toBe(true);
-    for (const bad of ['http://shelter.org', 'javascript:alert(1)', 'https://a@shelter.org', 'https://127.0.0.1/', 'https://localhost/', 'https://bit.ly/abc', 'shelter.org']) expect(page(bad)).toBe(false);
+    expect(payPageForm.safeParse({ name: 'Shelter A', url: ' shelter.org/pay ' }).data?.url).toBe('https://shelter.org/pay');
+    for (const bad of ['http://shelter.org', 'javascript:alert(1)', 'https://a@shelter.org', 'https://127.0.0.1/', 'https://localhost/', 'https://bit.ly/abc', 'bit.ly/abc', 'localhost']) expect(page(bad)).toBe(false);
   });
 });
 

@@ -30,10 +30,10 @@ export function LedgerTable({ lines }: { lines: NamedLine[] }) {
         {lines.map((l) => {
           const words = WORDS[l.kind](l.name ?? l.pet, rm(l.amount_sen)) + (l.live && !env.live && l.kind.startsWith('promise_') ? ', real money' : '');
           return (
-            <tr key={l.seq}>
+            <tr key={l.seq} className={l.slug ? 'opens' : undefined}>
               <td>{l.slug ? <Link href={`/pets/${l.slug}`}>{words}</Link> : words}<span className="sr">, line {l.seq}</span></td>
               <td className="opt muted">{dayTime(l.at)}</td>
-              <td className="num">{IN.has(l.kind) ? `+ ${rm(l.amount_sen)}` : OUT.has(l.kind) ? `- ${rm(l.amount_sen)}` : <span className="muted" style={{ fontWeight: 400 }}>none</span>}</td>
+              <td className="num">{IN.has(l.kind) ? `+${rm(l.amount_sen)}` : OUT.has(l.kind) ? `-${rm(l.amount_sen)}` : <span className="muted" style={{ fontWeight: 400 }}>none</span>}</td>
               <td className="num opt">{rm(l.balance_sen)}</td>
             </tr>
           );

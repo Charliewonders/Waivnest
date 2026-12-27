@@ -32,6 +32,9 @@ export function Refresh() {
     : <p className="actions" role="status"><span className="spinner" aria-hidden="true" />Checking</p>;
 }
 
+/** A long code in groups of four. The gaps are drawn, so copying it gives the code itself. */
+export const Groups = ({ text }: { text: string }) => <span className="groups">{text.match(/.{1,4}/g)?.map((g, i) => <span key={i}>{g}</span>)}</span>;
+
 interface Line { seq: number; at: string; kind: string; amount_sen: number; balance_sen: number; pet: string; ref: string; live: boolean; prev_hash: string; hash: string }
 
 /** Recalculates every line in the visitor's own browser. Nothing is taken on trust from our server. */
@@ -63,7 +66,7 @@ export function CheckLedger() {
       {typeof state === 'object' && (
         <div role="status">
           <p className={`message${state.ok ? '' : ' bad'}`}><Icon name={state.ok ? 'check' : 'warn'} />{state.text}</p>
-          {state.last && <p className="mono muted" style={{ marginTop: 10 }}>Fingerprint of the last line: {state.last}</p>}
+          {state.last && <p className="mono muted" style={{ marginTop: 10 }}>Fingerprint of the last line: <Groups text={state.last} /></p>}
         </div>
       )}
     </div>

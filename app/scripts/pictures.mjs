@@ -1,0 +1,27 @@
+/** Takes the pictures in docs/screenshots again, from a freshly seeded local copy: CHROMIUM=/path/to/chromium node scripts/pictures.mjs */
+import { base, launch } from '../e2e/lib.mjs';
+const b = await launch();
+const context = await b.newContext({ viewport: { width: 1920, height: 1080 }, colorScheme: 'light', reducedMotion: 'reduce' });
+await context.addCookies([{ name: 'cookies', value: 'seen', url: base }]);
+const page = await context.newPage();
+const take = async (name) => { await page.mouse.move(5, 500); await page.waitForTimeout(1500); await page.screenshot({ path: `../docs/screenshots/${name}.png` }); };
+await page.goto(`${base}/pets/miso`); await take('2-pet');
+await page.goto(`${base}/give?pet=miso`);
+await page.locator('.choice', { hasText: 'the full fee' }).click();
+await page.getByRole('button', { name: 'Continue to payment' }).click();
+await page.getByRole('button', { name: /in test money/ }).click();
+await page.getByRole('button', { name: 'Miso is adopted' }).click();
+await page.getByText('Miso is home.').first().waitFor(); await page.evaluate(() => scrollTo(0, 0)); await take('3-receipt');
+await page.goto(`${base}/ledger`); await page.getByRole('button', { name: 'Check every line' }).click();
+await page.getByText('and the money adds up').waitFor(); await page.evaluate(() => scrollTo(0, 0)); await take('5-ledger');
+await page.goto(`${base}/estimate`); await page.getByRole('button', { name: 'Estimate the wait' }).click();
+await page.getByText('chance of a').first().waitFor(); await page.evaluate(() => { document.activeElement?.blur(); scrollTo(0, 0); }); await take('6-estimate');
+await page.goto(`${base}/promise?pet=luna`);
+await page.getByLabel('WhatsApp number or email').fill('012 345 6789'); await page.getByLabel('Your name').fill('Sam Lee');
+await page.getByRole('button', { name: /^Promise RM/ }).click(); await page.waitForURL(/\/promise\//);
+await page.getByRole('button', { name: 'Luna is adopted' }).click();
+await page.getByText('Luna is home.').first().waitFor(); await page.evaluate(() => scrollTo(0, 0)); await take('7-promise');
+await page.goto(base); await take('1-home');
+await page.getByText('If the fund holds').scrollIntoViewIfNeeded();
+await page.evaluate(() => { const box = document.querySelector('input[type=range]').closest('section').getBoundingClientRect(); scrollBy(0, box.top - 72); }); await take('4-fund');
+await b.close();

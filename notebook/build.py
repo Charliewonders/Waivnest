@@ -15,7 +15,7 @@ md("""
 
 A donor pays into a fund. The fund promises to pay the adoption fee of a pet that is likely to be left waiting. The rescuer is paid only if the pet is adopted. If nobody adopts the pet in 30 days, the promise ends and the money moves to another pet.
 
-Because some promises are never called on, the fund can safely promise more than it holds. How much more depends on one number per pet: **the chance it is adopted within 30 days**. This notebook estimates that number, checks how far it can be trusted, and tests the fund on pets the model never saw.
+Some promises are never called on, so the fund can safely promise more than it holds. How much more depends on one number per pet: **the chance it is adopted within 30 days**. This notebook estimates that number, checks how far it can be trusted, and tests the fund on pets the model never saw.
 
 1. Load and check the data
 2. Look at who waits
@@ -139,7 +139,7 @@ Three models are compared: the average for everyone, a logistic regression, and 
 
 **The rule for choosing, set before looking at the scores:** the model with the lowest log loss on unseen rescuers is the one the website runs, for each question separately. Log loss is used because the fund needs the chance itself to be right, not only the order.
 
-Each model also gives a second answer: the chance once the fund has covered the fee. A covered pet costs its adopter less, so it is more likely to be adopted, and the fund has to be ready for that.
+Each model also gives a second answer: the chance for the same pet with no fee to pay. If covering a fee does bring more adoptions, more payouts fall due, and the fund has to be ready for that. This second chance is a safety margin. It is not evidence that covering a fee works. Section 5 looks at that question.
 """)
 code('''
 FOLDS = list(GroupKFold(5).split(X, groups=groups))
@@ -216,7 +216,7 @@ for head, y in Y.items():
     calibrated[head], covered[head], adjust[head] = q, k, fit_adjust(p, y)
 covered["home30"] = np.maximum(covered["home30"], calibrated["home30"])   # covering a fee never counts as making an adoption less likely
 paid = X.fee > 0
-print(f"Average chance of a home in 30 days, pets with a fee: {calibrated['home30'][paid].mean():.1%} as listed, {covered['home30'][paid].mean():.1%} once the fee is covered")
+print(f"Average chance of a home in 30 days, pets with a fee: {calibrated['home30'][paid].mean():.1%} as listed, {covered['home30'][paid].mean():.1%} used by the fund as a margin")
 
 def curve(p, y, k=10):
     order = np.array_split(np.argsort(p), k)
@@ -257,6 +257,8 @@ md("""
 Pets with a fee differ from pets without one, so comparing the two groups directly is misleading. This step predicts both the outcome and the chance of having a fee, then combines the two (a doubly robust estimate). Pets that could only ever be in one group are left out.
 
 It is still an estimate from past listings, not an experiment. A trait missing from the data, such as pedigree papers, could move it. The last line says how strong such a hidden trait would have to be to explain the result away.
+
+**On the competition data** (14,988 comparable pets) the gap is +2.0 points in favour of pets without a fee, with a 95% range from -2.0 to +5.8. Zero is inside that range. So this data does not show that covering a fee speeds up adoption, and Waivnest does not claim that it does.
 """)
 code('''
 W = X.drop(columns="fee"); t = (X.fee > 0).astype(int).to_numpy(); y = Y["home30"]
@@ -276,6 +278,7 @@ FEE = dict(effect=float(effect), low=float(lo), high=float(hi), simple_gap=float
 print(DATA)
 print(f"Simple gap, no fee minus fee: {FEE['simple_gap']:+.1%}")
 print(f"After adjusting:              {effect:+.1%}  (95% range {lo:+.1%} to {hi:+.1%}) on {keep.sum()} comparable pets")
+print("Zero is inside the range, so this data does not show that a fee slows adoption or that covering one speeds it up." if lo <= 0 <= hi else "Zero is outside the range. It is still a pattern in past listings, not proof.")
 print(f"A hidden trait would need to be {FEE['hidden_trait']:.1f} times as common in one group, and as strong on adoption, to explain this away.")
 ''')
 
@@ -286,7 +289,7 @@ md("""
 
 The test uses only pets the model did not train on. Each round draws a random fund and a random set of pets that have a fee, and opens covers. Then it counts the pets that were adopted within 30 days.
 
-Those records come from pets whose adopters paid the fee themselves. With the fee covered, more would go home. So the test adds adoptions by the amount the model expects, and again with that effect **doubled**, in case the model is too modest. The fund is sized with the covered chance, never the listed one.
+Those records come from pets whose adopters paid the fee themselves. Covering the fee may or may not send more of them home. To be safe, the test adds the extra adoptions that the model allows for, and then runs again with that extra **doubled**. The fund is sized with the higher chance, never the listed one.
 
 Three ways of giving are compared with the same money:
 
@@ -344,7 +347,9 @@ print(DATA); summary[["pets covered per RM 1,000 held", "promised per RM held", 
 md("""
 `months_short` is the share of months in which the cash held was not enough on the day. The target is 1% or less. When it happens, no rescuer loses the fee: the unpaid part is first in line for the next gift.
 
-The website applies one more rule. When payments are live, it does not promise more than it holds until this test has been run on real PetFinder.my data.
+**On the competition data** Waivnest promised RM 1.26 for each ringgit held and ran short in 2 of 400 months, with the extra adoptions doubled or not. It spent RM 111 for each covered pet that went home. Paying every fee in advance spent RM 243. Most of those pets might have gone home anyway: this is what a donor's money pays for, not the price of causing an adoption.
+
+The website applies one more rule. With real money it promises no more than it holds, unless the organisation that holds the fund turns that on. The listings behind this test are years old.
 """)
 
 md("""
@@ -425,8 +430,8 @@ print("Saved model.json and parity.json. Largest gap between the exported files 
 md("""
 ## What this does not show
 
-- The records say when a pet was adopted, not why. Nothing here proves that covering a fee causes an adoption. A live trial that covers some pets and not others, chosen at random, would.
-- The fund test adds the effect of covering a fee from the model, because no record of covered pets exists yet. Doubling it is a check, not a measurement.
+- The records say when a pet was adopted, not why. Nothing here shows that covering a fee causes an adoption, and section 5 found no clear effect. A live trial that covers some pets and not others, chosen at random, would.
+- The fund test adds extra adoptions from the model as a margin, because no record of covered pets exists yet. Doubling them is a check, not a measurement.
 - The photo itself is not used, only how many there are.
 - The listings are several years old. Retrain on recent ones before real money depends on the model.
 - Pets adopted in the same month are treated as mostly independent. The busy-month margin is there because that is not quite true.

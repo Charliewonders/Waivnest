@@ -22,6 +22,7 @@ interface Gift {
   id: string; amount_sen: number; used_sen: number; refunded_sen: number; status: string; provider: string; provider_ref: string | null; donor_name: string; received_at: Date | null; created_at: Date; live: boolean;
   pet_id: string | null; name: string | null; slug: string | null; pet_status: string | null; sample: boolean | null; cover_until: Date | null;
 }
+const names = new Intl.ListFormat('en-GB').format.bind(new Intl.ListFormat('en-GB'));
 const load = (token: string) => db()<Gift[]>`
   select g.id, g.amount_sen, g.used_sen, g.refunded_sen, g.status, g.provider, g.provider_ref, g.donor_name, g.received_at, g.created_at, g.live, g.pet_id, p.name, p.slug, p.status as pet_status, p.sample, c.expires_at as cover_until
   from waivnest.gifts g left join waivnest.pets p on p.id = g.pet_id left join waivnest.covers c on c.pet_id = p.id and c.status = 'open' where g.token = ${token}`;
@@ -54,7 +55,7 @@ export default async function GiftPage({ params }: PageProps<'/gift/[token]'>) {
   const own = uses.find((u) => u.slug === g.slug);
   const stage = uses.length ? 4 : covered || (!g.pet_id && left > 0) ? 2 : 1;
   const title = g.status === 'refunded' ? `${rm(g.refunded_sen)} was returned to you`
-    : uses.length ? (left > 0 ? `Your gift paid ${rm(g.used_sen)} so far` : `Your gift helped ${uses.map((u) => u.name).join(' and ')} go home`)
+    : uses.length ? (left > 0 ? `Your gift paid ${rm(g.used_sen)} so far` : `${names(uses.map((u) => u.name))} ${uses.length > 1 ? 'are' : 'is'} home. Your gift paid ${rm(g.used_sen)}`)
     : covered ? `${g.name}’s fee is covered` : `Your ${rm(g.amount_sen)} is in the fund`;
   return (
     <div className="page wrap stack-l">

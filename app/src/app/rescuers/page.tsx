@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
+import { blurred } from '@/components/blur';
 import { Icon } from '@/components/Icon';
 import { MoneyPath } from '@/components/MoneyPath';
 import { env } from '@/lib/env';
@@ -17,7 +18,7 @@ export default function Rescuers() {
           <div className="stack"><h1>List a pet and be paid its adoption fee</h1><p className="lead">If a donor promises the fee or the fund covers it, you are paid after the pet goes home, and the adopter pays less or nothing.</p></div>
           <div className="actions"><Link className="button" href="/join">Create an account</Link><Link className="link" href="/sign-in">Sign in <Icon name="arrow" size={20} /></Link></div>
         </div>
-        <div className="pet"><div className="photo" style={{ aspectRatio: '1' }}><Image src="/pets/animal-04.webp" alt="A light brown dog standing in the sun" fill priority sizes="(min-width: 900px) 560px, 100vw" style={{ objectPosition: '60% 20%' }} /></div></div>
+        <div className="pet"><div className="photo" style={{ aspectRatio: '1' }}><Image src="/pets/animal-04.webp" alt="A light brown dog standing in the sun" fill priority {...blurred('/pets/animal-04.webp')} sizes="(min-width: 900px) 560px, 100vw" style={{ objectPosition: '60% 20%' }} /></div></div>
       </div>
       <section className="section field"><div className="wrap">
         <h2>What you do</h2>

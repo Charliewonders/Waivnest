@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { parseRinggit, rm } from './money';
+import { boxed, parseRinggit, rm } from './money';
+import { cleanPhone, showPhone } from './phone';
 import { RULES } from './rules';
 
 /** One set of rules for every form. The server always applies them, whatever the browser sent. */
@@ -25,10 +26,15 @@ export const giftForm = z.object({
   utm: z.string().max(600).default(''),
 });
 
+/** Whatever reaches the person. A phone number or an email is tidied, anything else is kept as typed. */
+const contact = (need: string) => line(120, need, 6).transform((v) => cleanPhone(v) ?? (email.safeParse(v).data ?? v));
+/** "4", "4 years" or "4yrs". */
+const whole = (need: string, max: number, most: string) => z.preprocess((v) => String(v ?? '').trim().replace(/(\d)\s*[a-z]+\.?$/i, '$1') || '0', z.coerce.number({ error: need }).int(need).min(0, need).max(max, most));
+
 export const applyForm = z.object({
   pet: z.uuid(),
   name: line(80, 'Enter your name.'),
-  contact: line(120, 'Enter a phone number or email the rescuer can use.', 6),
+  contact: contact('Enter a phone number or email the rescuer can use.'),
   home: pick(['house', 'flat', 'other'], 'Choose the kind of home you have.'),
   message: block(1000).default(''),
 });
@@ -36,8 +42,8 @@ export const applyForm = z.object({
 /** An email, or a phone number that works from any country. */
 const reach = z.string().trim().transform((v, ctx) => {
   if (v.includes('@')) { const r = email.safeParse(v); if (r.success) return r.data; }
-  else { const n = v.replace(/[\s().-]/g, ''); if (/^\+[1-9]\d{7,14}$/.test(n)) return n; }
-  ctx.addIssue({ code: 'custom', message: 'Enter an email, or a WhatsApp number with its country code, like +60123456789.' });
+  else { const n = cleanPhone(v); if (n) return n; }
+  ctx.addIssue({ code: 'custom', message: 'Enter an email, or a WhatsApp number with its country code, like +60 12 345 6789.' });
   return z.NEVER;
 });
 export const promiseForm = z.object({ pet: z.uuid(), name: line(80, 'Enter your name.'), contact: reach });
@@ -47,9 +53,9 @@ const SHORT = /(^|\.)(bit\.ly|tinyurl\.com|t\.co|goo\.gl|is\.gd|ow\.ly|cutt\.ly|
 
 export const payPageForm = z.object({
   name: line(100, 'Enter the name a donor will see on the payment page.'),
-  url: z.string().trim().max(300, 'Use a shorter address.').transform((v, ctx) => {
+  url: z.string().trim().min(4, 'Enter the full address, starting with https://.').max(300, 'Use a shorter address.').transform((v, ctx) => {
     try {
-      const u = new URL(v);
+      const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`);
       if (SHORT.test(u.hostname)) { ctx.addIssue({ code: 'custom', message: 'Enter the full address of the page itself, not a short link.' }); return z.NEVER; }
       if (u.protocol === 'https:' && !u.username && !u.password && !u.port && /^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(u.hostname)) return u.href;
     } catch { /* not an address */ }
@@ -72,8 +78,8 @@ export const recoverForm = z.object({ email, code: line(40, 'Enter your recovery
 export const petForm = z.object({
   name: line(40, 'Enter the pet’s name.', 1),
   species: pick(['dog', 'cat'], 'Choose dog or cat.'),
-  years: z.coerce.number({ error: 'Enter whole years, or 0.' }).int('Enter whole years, or 0.').min(0, 'Enter whole years, or 0.').max(25, 'Enter 25 or less.'),
-  months: z.coerce.number({ error: 'Enter whole months, or 0.' }).int('Enter whole months, or 0.').min(0, 'Enter whole months, or 0.').max(11, 'Enter 11 or less.'),
+  years: whole('Enter whole years, or 0.', 25, 'Enter 25 or less.'),
+  months: whole('Enter whole months, or 0.', 11, 'Enter 11 or less.'),
   sex: pick(['female', 'male'], 'Choose female or male.'),
   size: pick(['small', 'medium', 'large'], 'Choose the size when grown.'),
   coat: pick(['short', 'medium', 'long'], 'Choose the coat length.'),
@@ -92,12 +98,26 @@ export const petForm = z.object({
 
 export const messageForm = z.object({
   name: line(80, 'Enter your name.'),
-  contact: line(120, 'Enter a phone number or email so we can answer.', 6),
+  contact: contact('Enter a phone number or email so we can answer.'),
   body: block(2000).pipe(z.string().min(10, 'Write a little more so we can help.')),
 });
 
 export type Errors = Record<string, string>;
-export interface FormState { errors?: Errors; problem?: string; done?: string; values?: Record<string, string> }
+export interface FormState { errors?: Errors; problem?: string; done?: string; values?: Record<string, string>; /** Fields that were checked and are right. */ good?: string[] }
+
+const FORMS = { gift: giftForm, apply: applyForm, promise: promiseForm, payPage: payPageForm, join: joinForm, signIn: signInForm, email: emailForm, newPassword: newPasswordForm, recover: recoverForm, pet: petForm, message: messageForm };
+export type FormName = keyof typeof FORMS;
+
+/** One field against the same rules the server uses, for telling somebody about a mistake when they leave the field. */
+export function checkField(form: FormName, name: string, value: string): { error?: string; clean?: string } | null {
+  const rule = (FORMS[form].shape as Record<string, z.ZodType>)[name];
+  if (!rule) return null;
+  const r = rule.safeParse(value);
+  if (!r.success) return { error: r.error.issues[0]?.message };
+  if (name === 'code' || (form === 'signIn' && name === 'password')) return null; // only the account can say whether these are right
+  if (name === 'fee' && typeof r.data === 'number') return { clean: boxed(r.data) };
+  return typeof r.data === 'string' && name !== 'password' ? { clean: showPhone(r.data) } : {};
+}
 
 export function check<T extends z.ZodType>(form: T, data: FormData): { ok: true; value: z.output<T> } | { ok: false; state: FormState } {
   const raw = Object.fromEntries([...data.entries()].filter((e): e is [string, string] => typeof e[1] === 'string' && !e[0].startsWith('$')));

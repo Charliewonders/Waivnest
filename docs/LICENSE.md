@@ -1,3 +1,3 @@
 # Licence for the documents
 
-The documents in this folder, the notebook text and the screenshots are licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). The code is under the [MIT licence](../LICENSE). The photos keep their own licence, listed in [PHOTOS.md](PHOTOS.md). The Waivnest name and logo are not part of either licence.
+The documents in this folder, the notebook text, the charts and the screenshots are licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). The code is under the [MIT licence](../LICENSE). The trained model (`model.json`) was made from PetFinder.my competition data, and holds no listing, photo or rescuer. The competition limits its data to non-commercial use, so check its rules before you use the model for anything commercial. The photos keep their own licence, listed in [PHOTOS.md](PHOTOS.md). The Waivnest name and logo are not part of either licence.

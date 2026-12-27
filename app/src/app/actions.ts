@@ -209,7 +209,7 @@ export async function savePet(_: FormState, data: FormData): Promise<FormState> 
   const files = data.getAll('pictures').filter((f): f is File => f instanceof File && f.size > 0);
   const id = String(data.get('id') ?? '');
   const extra: Record<string, string> = {};
-  if (Number(data.get('years')) === 0 && Number(data.get('months')) === 0) extra.months = 'Enter at least 1 month.';
+  if (form.ok ? form.value.years + form.value.months === 0 : Number(data.get('years')) === 0 && Number(data.get('months')) === 0) extra.months = 'Enter at least 1 month.';
   if (!id && !files.length) extra.pictures = 'Add a photo of the pet.';
   if (files.length > RULES.maxPhotos) extra.pictures = `Choose up to ${RULES.maxPhotos} photos.`;
   if (!form.ok) return { ...form.state, errors: { ...form.state.errors, ...extra } };
@@ -257,12 +257,18 @@ export async function deskAction(_: FormState, data: FormData): Promise<FormStat
       const [row] = await db()`update waivnest.pets p set status = 'withdrawn' where id = ${id} and owner_id = ${user.id} and status = 'listed'
         and not exists (select 1 from waivnest.covers c where c.pet_id = p.id and c.status = 'open') and not exists (select 1 from waivnest.promises r where r.pet_id = p.id and r.status = 'open') returning id`;
       if (!row) throw new Problem('A pet whose fee is covered, or with a chosen home, cannot be removed yet.');
-      return 'removed';
+      return `removed=${id}`;
+    }
+    if (step === 'restore') { // the undo of a removal, back to exactly what it was
+      const [row] = await db()`update waivnest.pets set status = 'listed' where id = ${id} and owner_id = ${user.id} and status = 'withdrawn' returning id`;
+      if (!row) throw new Problem('This listing is not removed any more.');
+      return 'restored';
     }
     if (step === 'received' || step === 'not-received' || step === 'decline') return rescuerAnswers(user.id, id, step satisfies Answer);
     throw new Problem('That step is not available.');
   });
-  if (done.ok && done.value === 'removed') redirect('/desk');
+  if (done.ok && done.value.startsWith('removed=')) redirect(`/desk?${done.value}`);
+  if (done.ok && done.value === 'restored') redirect('/desk');
   revalidatePath('/', 'layout');
   return done.ok ? { done: done.value } : { problem: done.problem };
 }
@@ -288,7 +294,7 @@ export async function adminAction(_: FormState, data: FormData): Promise<FormSta
     if (step === 'cancel') { await cancelPayout(id); return 'Payout cancelled and the pet is listed again.'; }
     if (step === 'pay-page') { await approvePayPage(id, { url: String(data.get('url') ?? ''), name: String(data.get('name') ?? '') }, { by: desk.id, ...proof!.value }); return 'Donors can now pay this rescuer directly.'; }
     if (step === 'no-pay-page') { await turnDownPayPage(id); return 'Payment page taken down.'; }
-    if (step === 'answered') { await db()`update waivnest.messages set handled = true where id = ${id}`; return 'Marked as answered.'; }
+    if (step === 'answered' || step === 'unanswered') { await db()`update waivnest.messages set handled = ${step === 'answered'} where id = ${id}`; return step === 'answered' ? 'Marked as answered.' : 'Back in the list.'; }
     throw new Problem('That step is not available.');
   });
   revalidatePath('/', 'layout');
