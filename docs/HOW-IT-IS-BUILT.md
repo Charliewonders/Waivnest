@@ -69,7 +69,7 @@ Without a mailbox the site sends no email, and everything else works. To turn it
 2. Open https://myaccount.google.com/apppasswords and make an app password.
 3. On Vercel, under **Settings > Environment Variables**, add `MAIL_USER` (the address) and `MAIL_PASSWORD` (the app password), then deploy again.
 
-The site then writes to rescuers about requests, promises and payments, to donors about their own promise, and to anyone who asks for a new password. It writes to a rescuer or the desk only after they have confirmed their address. It stops at 400 emails a day, below Gmail's limit of 500, and at 10 a day to one person. Emails wait in the database, go out after the page has answered, and are deleted once sent.
+The site then writes to rescuers about requests, promises and payments, to donors about their own promise, and to anyone who asks for a new password. It writes to a rescuer or the desk only after they have confirmed their address. It stops at 400 emails a day, below Gmail's limit of 500: 100 links for a new password, 150 emails that somebody asked for by typing an address, and 150 with news, of which 10 at most to one person. When a share is used up, the rest goes out tomorrow, except a password link, which lasts only an hour. Emails wait in the database, go out after the page has answered, and are deleted once sent.
 
 ## Where it runs
 

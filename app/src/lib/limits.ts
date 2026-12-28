@@ -37,8 +37,9 @@ export async function limit(action: string, max: number, seconds: number, who?: 
     insert into waivnest.rate_limits (key, slot) values (${key}, ${slot})
     on conflict (key, slot) do update set hits = waivnest.rate_limits.hits + 1 returning hits`;
   if (row!.hits > max) {
-    const wait = Math.ceil((slot + seconds - Date.now() / 1000) / 60);
-    throw new Problem(`Too many tries. Wait ${wait} ${wait === 1 ? 'minute' : 'minutes'}, then try again.`);
+    const minutes = Math.ceil((slot + seconds - Date.now() / 1000) / 60), long = minutes > 90;
+    const wait = long ? Math.ceil(minutes / 60) : minutes, unit = long ? 'hour' : 'minute';
+    throw new Problem(`Too many tries. Wait ${wait} ${unit}${wait === 1 ? '' : 's'}, then try again.`);
   }
 }
 

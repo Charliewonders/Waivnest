@@ -75,7 +75,7 @@ async function askToConfirm(tx: Tx, user: { id: string; email: string; name: str
     `If it was you, open this link to confirm. We then write to you when there is news about your pets: ${await mailLink(tx, user.id, 'email')}`,
     ...(other ? [`There is an earlier account with this email. To open that one, sign in with its password, or set a new one: ${env.siteUrl}/recover`] : []),
     'If it was not you, delete this email. Nobody can use your address here without that link.',
-  ]);
+  ], 'asked');
 }
 
 export const sendConfirmation = (user: User): Promise<void> => db().begin((tx) => askToConfirm(tx, user)) as Promise<void>;
@@ -123,16 +123,23 @@ export async function recover(email: string, code: string, password: string): Pr
   return next;
 }
 
-/** Queues an email with a link for each account under this address. The answer on the page is the same either way. */
+const AGAIN_AFTER = 5; // minutes
+/**
+ * Queues an email with a link for each account under this address. The answer on the page is the same either way.
+ * No count is kept against the address. If a link went out in the last few minutes, whoever asked for it,
+ * it is in the owner's mailbox and still works, so a second email would only fill that mailbox.
+ */
 export async function askForLink(email: string): Promise<void> {
   await db().begin(async (tx) => {
     const known = await tx<{ id: string; name: string }[]>`select id, name from waivnest.users where email = ${email} order by email_checked_at nulls last, created_at limit 5`;
-    if (!known.length) return;
+    const [fresh] = await tx<{ n: number }[]>`select count(distinct user_id)::int as n from waivnest.mail_links
+      where user_id = any(${known.map((k) => k.id)}::uuid[]) and kind = 'password' and expires_at > now() + make_interval(mins => ${LINK_HOURS.password * 60 - AGAIN_AFTER})`;
+    if (fresh!.n === known.length) return; // also when there is no account
     const lines = [];
     for (const k of known) lines.push(`${k.name}: ${await mailLink(tx, k.id, 'password')}`);
     await queueMail(tx, email, 'Set a new Waivnest password', [
       `Open this link within ${LINK_HOURS.password} hour to choose a new password.${known.length > 1 ? ' You have more than one account, so pick the one you want.' : ''}`, ...lines,
-      'If you did not ask for this, delete this email. Your password stays the same.']);
+      'If you did not ask for this, delete this email. Your password stays the same.'], 'password');
   });
 }
 

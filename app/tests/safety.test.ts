@@ -6,19 +6,26 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 /** One test or more for every point that used to stand under "What is left" on the security page. */
 const jar = new Map<string, string>();
+let address = ''; // the visitor's, as Vercel would write it
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (k: string) => (jar.has(k) ? { value: jar.get(k) } : undefined), set: (k: string, v: string) => jar.set(k, v), delete: ({ name }: { name: string }) => jar.delete(name) }),
-  headers: async () => new Headers(),
+  headers: async () => new Headers(address ? { 'x-vercel-forwarded-for': address } : {}),
 }));
+/** What a page starts after it has answered. */
+const later: Promise<unknown>[] = [];
+vi.mock('next/server', () => ({ after: (work: () => Promise<unknown>) => { later.push(work()); } }));
+vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('next/navigation', () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); } }));
 
 const { db } = await import('@/lib/db');
 const { env } = await import('@/lib/env');
 const { addressFrom } = await import('@/lib/limits');
-const { queueMail, sendMail } = await import('@/lib/mail');
+const { mayAsk, queueMail, sendMail } = await import('@/lib/mail');
 const auth = await import('@/lib/auth');
 const p = await import('@/lib/promises');
 const s = await import('@/lib/service');
+const act = await import('@/app/actions');
+const photo = await import('@/app/photo/[id]/route');
 
 const sql = db();
 const PAGE = { url: 'https://shelter.example.org/donate', name: 'Shelter A' };
@@ -79,7 +86,7 @@ beforeEach(async () => {
   rescuer = rows[0]!.id; desk = rows[1]!.id;
   await p.savePayPage(rescuer, PAGE);
   await s.approvePayPage(rescuer, PAGE, proof());
-  jar.clear(); inbox.length = 0; mail(false);
+  jar.clear(); inbox.length = 0; later.length = 0; mail(false); address = ''; env.onVercel = false;
 });
 afterAll(async () => { await sql.end(); box.close(); });
 
@@ -148,6 +155,107 @@ describe('1. email', () => {
     mail(true);
     await queueMail(sql, 'one@example.com', 'Hello\r\nBcc: many@example.com', ['x']); await sendMail();
     expect(inbox[0]).not.toMatch(/^Bcc:/m);
+  });
+});
+
+describe('1b. a stranger who types your email', () => {
+  const as = (who: string) => { env.onVercel = true; address = who; };
+  const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
+  const askForReset = async (email = 'mei@example.com') => { const r = await act.emailLink({}, form({ email })); await Promise.all(later.splice(0)); return r; };
+  const resets = () => inbox.filter((m) => m.includes('Set a new'));
+  const mei = async () => { mail(true); await auth.join({ name: 'Mei', email: 'mei@example.com', area: 'Ipoh', password: 'first password' }); await sendMail(); jar.clear(); inbox.length = 0; };
+  const minutesPass = (n: number) => sql`update waivnest.mail_links set expires_at = expires_at - make_interval(mins => ${n})`;
+
+  it('cannot use up the asks for a new password: the owner is still answered and gets a working link', async () => {
+    await mei(); as('6.6.6.6');
+    for (let i = 0; i < 8; i++) { await askForReset(); await minutesPass(6); }
+    expect((await askForReset()).problem).toMatch(/Too many tries/);
+    as('7.7.7.7');
+    for (let i = 0; i < 8; i++) { await askForReset(); await minutesPass(6); }
+    const before = resets().length;
+    as('9.9.9.9');
+    expect((await askForReset()).problem).toBeUndefined();
+    expect(resets()).toHaveLength(before + 1);
+    await auth.recoverByLink(linkIn(resets().at(-1)!, 'recover'), 'second password');
+  });
+  it('cannot fill the mailbox: a link from the last few minutes is not sent twice, and it works for the owner', async () => {
+    await mei(); as('6.6.6.6'); await askForReset(); as('9.9.9.9'); await askForReset(); await askForReset();
+    expect(resets()).toHaveLength(1);
+    await auth.recoverByLink(linkIn(resets()[0]!, 'recover'), 'second password');
+    await askForReset(); // the link was used, so a new one is sent at once
+    expect(resets()).toHaveLength(2);
+  });
+  it('cannot stop a password link, a confirmation or a promise link by filling the day with other emails', async () => {
+    await mei();
+    for (let i = 0; i < 15; i++) await queueMail(sql, 'mei@example.com', `Noise ${i}`, ['x']);
+    await sendMail(); inbox.length = 0;
+    await askForReset();
+    const [user] = await sql<{ id: string }[]>`select id from waivnest.users where email = 'mei@example.com'`;
+    await auth.sendConfirmation({ id: user!.id, name: 'Mei', email: 'mei@example.com' } as Parameters<typeof auth.sendConfirmation>[0]);
+    await ask(await addPet(), 'mei@example.com'); await sendMail();
+    expect(inbox.map((m) => m.match(/^Subject: (.+)$/m)![1])).toEqual(['Set a new Waivnest password', 'Confirm your email for Waivnest', 'Confirm your promise for Teh']);
+  });
+  it('is stopped after six asks a day for one email and twenty in all, and nobody else is', async () => {
+    as('6.6.6.6');
+    for (let i = 0; i < 6; i++) await mayAsk('mei@example.com');
+    await expect(mayAsk('mei@example.com')).rejects.toThrow(/Too many tries\. Wait \d+ (hours?|minutes?)/);
+    for (let i = 0; i < 13; i++) await mayAsk(`other${i}@example.com`);
+    await expect(mayAsk('last@example.com')).rejects.toThrow(/Too many tries/);
+    as('9.9.9.9'); await mayAsk('mei@example.com');
+    expect((await sql`select key from waivnest.rate_limits where key like '%mei%' or key like '%9.9.9.9%'`)).toHaveLength(0); // neither is written down
+  });
+  it('cannot use up the day for everybody: links for a new password have their own share, and the rest waits for tomorrow', async () => {
+    await mei();
+    const slot = Math.floor(Date.now() / 1000 / 86_400) * 86_400;
+    for (const kind of ['news', 'asked']) await sql`insert into waivnest.rate_limits (key, slot, hits) values (${`mail:${kind}`}, ${slot}, 150) on conflict (key, slot) do update set hits = 150`;
+    await queueMail(sql, 'one@example.com', 'News', ['x']); await queueMail(sql, 'one@example.com', 'Asked', ['x'], 'asked');
+    await askForReset();
+    expect(inbox).toHaveLength(1); expect(resets()).toHaveLength(1);
+    const waiting = await sql<{ tries: number; hours: number }[]>`select tries, extract(epoch from try_after - now()) / 3600 as hours from waivnest.mails`;
+    expect(waiting).toHaveLength(2);
+    for (const w of waiting) { expect(w.tries).toBe(0); expect(Number(w.hours)).toBeGreaterThan(0); expect(Number(w.hours)).toBeLessThanOrEqual(24); }
+    await sql`delete from waivnest.rate_limits`; await sql`update waivnest.mails set try_after = now()`; await sendMail();
+    expect(inbox).toHaveLength(3);
+  });
+  it('gets the same answer whether or not the email has an account', async () => {
+    await mei(); as('6.6.6.6');
+    expect(await askForReset()).toEqual(await askForReset('nobody@example.com'));
+  });
+});
+
+describe('1c. pet photos', () => {
+  const get = (id: string, search = '') => photo.GET(new Request(`https://waivnest.example/photo/${id}${search}`), { params: Promise.resolve({ id }) });
+  const picture = async () => {
+    const sharp = (await import('sharp')).default;
+    const bytes = await sharp({ create: { width: 400, height: 400, channels: 3, background: '#a06040' } }).webp().toBuffer();
+    const [f] = await sql<{ id: string }[]>`insert into waivnest.photos (owner_id, bytes, width, height) values (${rescuer}, ${bytes}, 400, 400) returning id`;
+    await addPet({ photo_ids: [f!.id] });
+    return f!.id;
+  };
+  it('load, large and small, and may be kept by the content network', async () => {
+    const id = await picture(); env.onVercel = true; address = '9.9.9.9';
+    for (const search of ['', '?small']) {
+      const r = await get(id, search);
+      expect(r.status).toBe(200); expect(r.headers.get('content-type')).toBe('image/webp');
+      expect(r.headers.get('cache-control')).toBe('public, max-age=86400, s-maxage=600');
+    }
+    expect((await (await get(id, '?small')).arrayBuffer()).byteLength).toBeLessThan((await (await get(id)).arrayBuffer()).byteLength);
+  });
+  it('stop for one visitor who asks for too many, for a minute, and for nobody else', async () => {
+    const id = await picture(); env.onVercel = true; address = '6.6.6.6';
+    for (let i = 0; i < 6; i++) expect((await Promise.all(Array.from({ length: 50 }, () => get(id)))).every((r) => r.status === 200)).toBe(true); // 150 pets in a minute, each photo and its small copy
+    const over = await get(id);
+    expect(over.status).toBe(429); expect(over.headers.get('retry-after')).toBe('60');
+    expect(over.headers.get('cache-control')).toBe('no-store'); // or the network would show it to others
+    address = '9.9.9.9'; expect((await get(id)).status).toBe(200);
+    address = '6.6.6.6'; await sql`update waivnest.rate_limits set slot = slot - 60`; expect((await get(id)).status).toBe(200);
+  });
+  it('cannot be asked for again and again under made-up addresses, and those cost no database work', async () => {
+    const id = await picture(); env.onVercel = true; address = '6.6.6.6';
+    for (const search of ['?small&x=1', '?x=1', '?small=1', '?SMALL']) expect((await get(id, search)).status).toBe(404);
+    expect((await get('not-a-photo')).status).toBe(404);
+    expect(await sql`select 1 from waivnest.rate_limits`).toHaveLength(0);
+    expect((await get('11111111-1111-4111-8111-111111111111')).status).toBe(404);
   });
 });
 

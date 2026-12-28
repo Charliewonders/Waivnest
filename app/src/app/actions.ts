@@ -8,7 +8,7 @@ import { applyForm, check, emailForm, giftForm, joinForm, messageForm, newPasswo
 import { db } from '@/lib/db';
 import { env } from '@/lib/env';
 import { limit, visitorOrNone } from '@/lib/limits';
-import { mailOn, sendMail, tell } from '@/lib/mail';
+import { mailOn, mayAsk, sendMail, tell } from '@/lib/mail';
 import { improvements, patterns, percent, type Change } from '@/lib/model';
 import { openCheckout } from '@/lib/payments';
 import { savePhoto } from '@/lib/photos';
@@ -84,8 +84,9 @@ export async function promise(_: FormState, data: FormData): Promise<FormState> 
   const { name, contact } = form.value;
   const done = await attempt(async () => {
     await limit('promise', 6, 3600);
-    const from = await visitorOrNone();
-    return pair?.ok ? makePairPromise({ pair: pair.value.pair, name, contact, from }) : makePromise({ petId: one!.ok ? one!.value.pet : '', name, contact, from });
+    const from = await visitorOrNone(), pet = one?.ok ? one.value.pet : null;
+    if (mailOn() && contact.includes('@') && !(pet && (await db()`select 1 from waivnest.pets where id = ${pet} and sample`).length)) await mayAsk(contact); // example pets send no email
+    return pair?.ok ? makePairPromise({ pair: pair.value.pair, name, contact, from }) : makePromise({ petId: pet ?? '', name, contact, from });
   });
   if (!done.ok) return { problem: done.problem, values: { name, contact } };
   revalidatePath('/', 'layout');
@@ -145,7 +146,7 @@ export async function adopterConfirms(_: FormState, data: FormData): Promise<For
 export async function joinAction(_: FormState, data: FormData): Promise<FormState> {
   const form = check(joinForm, data);
   if (!form.ok) return form.state;
-  const done = await attempt(async () => { await limit('join', 6, 3600); await limit('sign-in-account', 30, 900, form.value.email); return join(form.value); });
+  const done = await attempt(async () => { await limit('join', 6, 3600); await limit('sign-in-account', 30, 900, form.value.email); if (mailOn()) await mayAsk(form.value.email); return join(form.value); });
   if (!done.ok) return { problem: done.problem, values: { name: form.value.name, area: form.value.area, email: form.value.email } };
   if (!done.value) redirect('/desk'); // this email and password already belong to an account
   return { done: done.value };
@@ -179,10 +180,10 @@ export async function emailLink(_: FormState, data: FormData): Promise<FormState
   const form = check(emailForm, data);
   if (!form.ok) return form.state;
   const { email } = form.value;
-  const done = await attempt(async () => { await limit('email-link', 5, 3600); await limit('email-link-to', 3, 3600, email); });
+  const done = await attempt(async () => { await limit('email-link', 5, 3600); await mayAsk(email); });
   if (!done.ok) return { problem: done.problem, values: { email } };
   if (mailOn()) after(() => askForLink(email).then(sendMail).catch(console.error));
-  return { done: 'If this email has an account, a link is on its way. It works for one hour.' };
+  return { done: 'If this email has an account, a link is on its way. It works for one hour. If you asked a few minutes ago, use the link from then.' };
 }
 
 export async function recoverLinkAction(_: FormState, data: FormData): Promise<FormState> {
@@ -197,6 +198,7 @@ export async function emailStep(_: FormState, data: FormData): Promise<FormState
     if (data.get('step') === 'confirm') { await limit('confirm-email', 20, 3600); await confirmEmail(String(data.get('link') ?? '')); return 'Your email is confirmed. News about your pets now goes there.'; }
     const user = await requireUser();
     await limit('confirm-send', 3, 3600, user.id);
+    await mayAsk(user.email);
     await sendConfirmation(user);
     return 'Sent. Look in your spam folder too.';
   });

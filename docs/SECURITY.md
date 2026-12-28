@@ -19,6 +19,8 @@
 | Guessing | Limits per visitor and per account. The visitor's address is stored only as a keyed hash. |
 | A made-up visitor address | On Vercel only Vercel's own header is read. On another host `x-forwarded-for` is ignored until `TRUSTED_PROXIES` says how many of your own proxies stand in front, and then only the part they wrote is read. |
 | A lost password and recovery code | With a mailbox set up, a link by email sets a new password. It works once, for one hour. |
+| Keeping somebody from their own emails | An email that is asked for by typing an address counts against the visitor who asks, 6 a day for one address and 20 in all, and never against the address. So a stranger who types yours cannot use up your links. A second password link within 5 minutes is not sent, because the first is already in the mailbox and works. Password links, emails people ask for and news each have their own share of the day. |
+| Wearing the site out with photo requests | A photo is kept by the content network for ten minutes. One visitor can ask our server for 300 a minute, far above what a person browsing needs. Made-up additions to a photo's address are refused before the database is asked. |
 | Script injection | A strict content policy with a new one-time code for each page. No script from another site. |
 | Harmful uploads | Only JPG, PNG and WebP, decoded and redrawn on the server. Location data is removed. |
 | Forms sent from other sites | Next.js origin check and same-site cookies. |
@@ -32,6 +34,7 @@
 ## What is left
 
 - **Email needs a mailbox.** The site can send new requests, promises and password links by email, but only after the owner has put in the address and app password of a mailbox, as [How it is built](HOW-IT-IS-BUILT.md#email) describes. Until then a rescuer who loses both the password and the recovery code has to write to the desk, and new requests show only on the desk.
+- **Somebody with many internet addresses can still be a nuisance.** They could fill a mailbox with emails nobody asked for, or use up a day's share of password links for everyone. The recovery code works without email. People behind one shared connection also share its limits.
 - **Two people who lie together can still get past us.** A rescuer and a friend with different phones, addresses and contacts can confirm a false adoption, and after the first one a careful pair may show no warning sign. The wait, the limit of RM 350, the three open promises and the person at the desk keep the loss small. They do not make it impossible.
 - **A person decides a payment dispute.** A donor who pays again after a "not received" may have paid twice. The site warns against it and keeps every receipt number, but cannot return money. The software collects the receipt number and both answers. It cannot see a bank account, so the decision is as good as the check.
 - **An answered link shows that a contact works, not who the person is.** It also cannot make a donor pay.

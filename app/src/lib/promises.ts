@@ -77,7 +77,7 @@ export const makePromise = (input: { petId: string; name: string; contact: strin
     if (pet.sample) await start(tx, row!.id);
     else {
       await tell(tx, { user: pet.owner_id }, `${input.name} wants to promise ${pet.name}'s fee`, [`${input.name} wants to pay you ${rm(sum)} when ${pet.name} goes home.`, `The promise starts once they answer. Send them the message on your page within ${RULES.answerDays} days: ${env.siteUrl}/desk/${input.petId}`]);
-      await queueMail(tx, input.contact, `Confirm your promise for ${pet.name}`, [`Somebody gave this email to promise ${rm(sum)} for ${pet.name}, cared for by ${pet.rescuer}.`, `If it was you, open this link and confirm: ${env.siteUrl}/promise/confirm/${check}`, 'There is nothing to pay now. If it was not you, delete this email and nothing happens.']);
+      await queueMail(tx, input.contact, `Confirm your promise for ${pet.name}`, [`Somebody gave this email to promise ${rm(sum)} for ${pet.name}, cared for by ${pet.rescuer}.`, `If it was you, open this link and confirm: ${env.siteUrl}/promise/confirm/${check}`, 'There is nothing to pay now. If it was not you, delete this email and nothing happens.'], 'asked');
     }
     return row!.token;
   });
@@ -101,7 +101,7 @@ export const makePairPromise = (input: { pair: string; name: string; contact: st
       insert into waivnest.promises (token, code, check_token, pet_id, pair_id, amount_sen, donor_name, contact, from_key, status, expires_at)
       values (${token()}, ${`WN-${letters(6)}`}, ${check}, ${t.first_pet}, ${t.id}, ${sum}, ${input.name}, ${input.contact}, ${input.from ?? ''}, 'new', ${new Date(Date.now() + RULES.answerDays * DAY)}) returning token`;
     await tell(tx, { user: t.owner_id }, `${input.name} wants to promise a fee for ${names}`, [`${input.name} wants to pay the fee of ${names}. A draw picks which one.`, `It starts once they answer. Send them the message on your page within ${RULES.answerDays} days: ${env.siteUrl}/desk/${t.first_pet}`]);
-    await queueMail(tx, input.contact, `Confirm your promise for ${names}`, [`Somebody gave this email to promise up to ${rm(sum)} for ${names}, cared for by ${t.rescuer}. A draw picks which pet gets it.`, `If it was you, open this link and confirm: ${env.siteUrl}/promise/confirm/${check}`, 'There is nothing to pay now. If it was not you, delete this email and nothing happens.']);
+    await queueMail(tx, input.contact, `Confirm your promise for ${names}`, [`Somebody gave this email to promise up to ${rm(sum)} for ${names}, cared for by ${t.rescuer}. A draw picks which pet gets it.`, `If it was you, open this link and confirm: ${env.siteUrl}/promise/confirm/${check}`, 'There is nothing to pay now. If it was not you, delete this email and nothing happens.'], 'asked');
     return row!.token;
   });
 

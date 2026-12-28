@@ -3,7 +3,7 @@ import { createTransport } from 'nodemailer';
 import { db, type Tx } from './db';
 import { env } from './env';
 import { appSecret } from './keys';
-import { within } from './limits';
+import { limit, visitor, within } from './limits';
 import { keyed } from './tokens';
 
 /**
@@ -12,16 +12,31 @@ import { keyed } from './tokens';
  */
 export const mailOn = (): boolean => !!(env.mailUser && env.mailPassword);
 
-/** Free mailboxes stop at about 500 a day, so the site stops a little earlier. */
-const A_DAY = 400;
-const TO_ONE_PERSON = 10;
+const DAY = 86_400;
+/**
+ * Free mailboxes stop at about 500 a day, so the site stops at 400. Each kind of email has its own
+ * share: links for a new password, emails somebody asked for by typing an address, and news.
+ */
+const A_DAY = { password: 100, asked: 150, news: 150 } as const;
+type Kind = keyof typeof A_DAY;
+const NEWS_TO_ONE = 10;
+
+/**
+ * Counts an email that somebody asks for by typing an address. It counts against whoever asks, never
+ * against the address: otherwise a stranger could type yours until your own request was refused.
+ */
+export async function mayAsk(to: string): Promise<void> {
+  const from = await visitor();
+  await limit('ask-mail', 20, DAY, from);
+  await limit('ask-mail-to', 6, DAY, `${from}:${keyed(to, await appSecret()).slice(0, 24)}`);
+}
 
 type Sql = Tx | ReturnType<typeof db>;
 
 /** Puts an email in the queue. One line each, with an empty line between them. */
-export async function queueMail(sql: Sql, to: string | null | undefined, subject: string, lines: string[]): Promise<void> {
+export async function queueMail(sql: Sql, to: string | null | undefined, subject: string, lines: string[], kind: Kind = 'news'): Promise<void> {
   if (!mailOn() || !to?.includes('@') || to.endsWith('.invalid')) return;
-  await sql`insert into waivnest.mails (to_email, subject, body) values (${to}, ${subject.replace(/[\r\n]+/g, ' ').slice(0, 150)}, ${[...lines, `Waivnest, ${env.siteUrl}`].join('\n\n')})`;
+  await sql`insert into waivnest.mails (to_email, subject, body, kind) values (${to}, ${subject.replace(/[\r\n]+/g, ' ').slice(0, 150)}, ${[...lines, `Waivnest, ${env.siteUrl}`].join('\n\n')}, ${kind})`;
 }
 
 /** Writes to a rescuer, or to everyone at the fund desk, but only at an address its owner has confirmed. */
@@ -42,11 +57,19 @@ export async function sendMail(): Promise<void> {
   if (!mailOn()) return;
   const sql = db(), secret = await appSecret();
   for (let i = 0; i < 20; i++) {
-    const [m] = await sql<{ id: string; to_email: string; subject: string; body: string }[]>`
+    const [m] = await sql<{ id: string; to_email: string; subject: string; body: string; kind: Kind }[]>`
       update waivnest.mails set tries = tries + 1, try_after = now() + make_interval(mins => 10 * (tries + 1) * (tries + 1))
-      where id = (select id from waivnest.mails where tries < 5 and try_after <= now() order by id limit 1 for update skip locked) returning id, to_email, subject, body`;
+      where id = (select id from waivnest.mails where tries < 5 and try_after <= now() order by kind = 'password' desc, id limit 1 for update skip locked) returning id, to_email, subject, body, kind`;
     if (!m) return;
-    if ((await within('mail-to', TO_ONE_PERSON, 86_400, keyed(m.to_email, secret).slice(0, 24))) && (await within('mail', A_DAY, 86_400, 'all'))) {
+    let send = m.kind !== 'news' || (await within('mail-to', NEWS_TO_ONE, DAY, keyed(m.to_email, secret).slice(0, 24)));
+    if (send && !(await within('mail', A_DAY[m.kind], DAY, m.kind))) {
+      if (m.kind !== 'password') { // it goes out tomorrow instead of being lost
+        await sql`update waivnest.mails set tries = tries - 1, try_after = to_timestamp(${(Math.floor(Date.now() / 1000 / DAY) + 1) * DAY}) where id = ${m.id}`;
+        continue;
+      }
+      send = false; // its link would be dead by tomorrow
+    }
+    if (send) {
       try {
         sender ??= createTransport({
           host: env.mailHost, port: env.mailPort, secure: env.mailPort === 465, requireTLS: env.mailPort !== 465 && env.mailHost !== '127.0.0.1',
