@@ -13,7 +13,7 @@
 
 ## Results on the real data
 
-Run on Kaggle on 27 Dec 2026 with the 14,993 listings of the competition. The text of the notebook has been corrected since then, and a section on the size of a trial was added at the end. The other calculations have not changed, so import it again and save a new version before the Kaggle notebook is made public. The full numbers are in `output/model.json`.
+Run on Kaggle on 27 Dec 2026 with the 14,993 listings of the competition. The text of the notebook has been corrected since then, a section on the size of a trial was added at the end, and section 7 now has the plan for how Waivnest would earn. The other calculations have not changed, so import it again and save a new version before the Kaggle notebook is made public. The full numbers are in `output/model.json`.
 
 | | Adopted within 30 days | Still waiting after 100 days |
 |---|---|---|

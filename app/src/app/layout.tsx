@@ -50,7 +50,7 @@ function Footer() {
         <div className="grid">
           <div className="brand-line">
             <Logo />
-            <p style={{ maxWidth: '32ch' }}>{env.live ? `Gifts are held by ${env.fundHolder}${env.fundHolderNote ? `, ${env.fundHolderNote}` : ''}.` : 'Adoption fees, paid when a pet goes home.'}</p>
+            <p style={{ maxWidth: '32ch' }}>{env.live ? `Gifts are held by ${env.fundHolder}${env.fundHolderNote ? `, ${env.fundHolderNote}` : ''}.` : 'One string attached: home.'}</p>
           </div>
           <nav aria-label="Give and adopt"><Link href="/pets">Pets</Link><Link href="/give">Give</Link><Link href="/ledger">Ledger</Link></nav>
           <nav aria-label="Rescuers"><Link href="/rescuers">For rescuers</Link><Link href="/estimate">Estimate a wait</Link><Link href="/sign-in">Sign in</Link></nav>

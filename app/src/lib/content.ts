@@ -2,7 +2,7 @@ import { env } from './env';
 import { rm } from './money';
 import { RULES } from './rules';
 
-export const UPDATED = '2026-12-27';
+export const UPDATED = '2026-12-28';
 
 export const QUESTIONS = [
   { q: 'Is this real money?', a: `${env.live ? `Yes. Gifts go to ${env.fundHolder}, which holds the fund.` : 'Not in the fund yet. It takes test money until an organisation such as PetFinder.my or a registered shelter holds it.'} A promise for a pet that is not an example is real: you pay the rescuer on the rescuer’s own page. Every page says which it is before you give.` },
@@ -17,7 +17,7 @@ export const QUESTIONS = [
   { q: 'Can the fund promise more than it holds?', a: 'A little more, because not every covered pet is adopted within the 30 days. The fund works out the sum that would be enough 99 times in 100 and never promises past that. With real money it promises no more than it holds, unless the organisation that holds the fund turns that on.' },
   { q: 'Does covering the fee help a pet go home sooner?', a: 'We do not know, so we do not promise it. In past PetFinder.my listings, pets without a fee were not clearly adopted sooner than similar pets with one. We built a public trial to find out. What a gift does for certain is pay back a rescuer for care already given, and only once the pet has a home.' },
   { q: 'What happens in the one month in a hundred?', a: 'No fee is lost. A fee the fund cannot pay that day is first in line for the next gift, and no new cover opens until it is paid.' },
-  { q: 'Do you keep a share of my gift?', a: 'No. Card companies take their fee from whoever receives the money. Waivnest takes nothing.' },
+  { q: 'Do you keep a share of my gift?', a: 'No, never. Card companies take their fee from whoever receives the money. Our plan is that pet brands that cover fees will one day pay Waivnest a service fee on top. No brand has joined yet, and that fee would never come out of a gift or a rescuer’s fee.' },
   { q: 'Can I get my gift back?', a: 'Write to us within 14 days. Money that has not paid an adoption fee yet can be returned.' },
 ] as const;
 

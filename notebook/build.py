@@ -23,7 +23,7 @@ Some promises are never called on, so the fund can safely promise more than it h
 4. Check that the chances mean what they say
 5. Ask what a fee does to adoption speed
 6. Back-test the fund
-7. Cost and income per 1,000 visitors
+7. Cost and income per 1,000 visitors, and how Waivnest would earn
 8. Export the model the website runs
 """)
 
@@ -368,6 +368,24 @@ for name, share in cases.items():
     for plan, cost in hosting.items():
         rows.append(dict(case=name, share_giving=share, gifts=n, given=income, card_fees=n*card_fee(gift), hosting=cost, reaches_pets=income - n*card_fee(gift) - cost, hosting_plan=plan))
 print("Prediction cost per visitor: RM 0. The model is a small file that runs inside the website."); pd.DataFrame(rows).round(2)
+''')
+
+md("""
+### How Waivnest would earn: a plan
+
+Donors and rescuers never pay Waivnest. The plan is that pet brands do.
+
+A brand promises the fees for a number of pets. When one goes home, the brand pays the rescuer the whole fee, then pays Waivnest 10% on top. If a pet does not go home, the brand pays nothing and Waivnest earns nothing. The brand gets a public page and a record anyone can check. It cannot choose adopters or see their details.
+
+This is a plan. No brand has joined, and nothing is charged today. The PetFinder.my listings are for non-commercial use, so charging waits for permission or a model trained on other data.
+
+The table is arithmetic on an example, not a forecast.
+""")
+code('''
+fee, service = 180, .10      # an example fee, and the planned service fee
+plan = pd.DataFrame([dict(pets_promised=100, went_home=h, rescuers_get=h*fee, waivnest_gets=round(h*fee*service), brand_pays=h*fee + round(h*fee*service)) for h in (0, 50, 100)])
+assert (plan.brand_pays == plan.rescuers_get + plan.waivnest_gets).all() and plan.brand_pays.iloc[-1] == 19800
+print(f"Example: 100 pets go home at RM {fee} each. Rescuers get RM {plan.rescuers_get.iloc[-1]:,}, Waivnest gets RM {plan.waivnest_gets.iloc[-1]:,}, and the brand pays RM {plan.brand_pays.iloc[-1]:,}."); plan
 ''')
 
 md("## 8. Export the model the website runs\nThe chosen models are trained on every listing and saved as plain numbers, with no listing, photo or rescuer in the file. The website reads the same file, and a test checks that both give the same answers.")

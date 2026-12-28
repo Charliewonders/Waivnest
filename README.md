@@ -46,6 +46,7 @@ The example pets are shared by everyone. An adopted one comes back after 10 minu
 | Test only | The pets on the site are made-up examples, and the fund holds test money |
 | Ready, not switched on | Real money in the fund, through Stripe. It needs a Stripe account owned by the organisation that holds the fund. See [Payments](docs/PAYMENTS.md) |
 | Ready, needs a mailbox | Emails about new requests and promises, and a link for a lost password. They start when the owner adds a mailbox. See [How it is built](docs/HOW-IT-IS-BUILT.md#email) |
+| Planned, not built | Pet brands that cover fees and pay Waivnest for it. No brand has joined. See [How Waivnest would earn](#how-waivnest-would-earn) |
 | Not included | Text messages sent by the site, automatic bank transfers to rescuers, any way to make a donor keep a promise |
 
 ## What the data shows
@@ -63,6 +64,14 @@ Trained on 14,993 PetFinder.my listings on 27 Dec 2026, and tested on rescuers t
 | **Do pets without a fee go home sooner?** | **Not shown.** The gap is 2 points, and the true value could be anywhere from 2 points worse to 6 points better |
 
 The last line matters most. It means nobody should give because they think it speeds up an adoption. Only a trial that covers some pets and not others, picked at random, could show that. The site has [one](https://waivnest.vercel.app/trial), with its plan fixed in advance: 200 pairs, one answer. That is enough to find a large effect, about 14 points, or to rule one out. An effect as small as the listings allow would need more than 1,000 pairs. The charts and the notebook are in [notebook](notebook/README.md).
+
+## How Waivnest would earn
+
+Donors and rescuers never pay Waivnest. The plan is that pet brands do: a brand promises the fees for a number of pets, and when one goes home it pays the rescuer the whole fee, then pays Waivnest 10% on top. If a pet does not go home, the brand pays nothing.
+
+For 100 pets at RM 180 each, rescuers would get RM 18,000 and Waivnest RM 1,800.
+
+This is a plan. No brand has joined, nothing is built and nothing is charged. The competition's listings are for non-commercial use, so charging waits for permission or a model trained on other data. The [writeup](docs/WRITEUP.md#how-waivnest-would-earn) has the details.
 
 ## Run it on your computer
 
