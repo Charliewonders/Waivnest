@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { Logo } from '@/components/Logo';
 import { CookieNotice, Floating, Header, KeepTags, Steps } from '@/components/Shell';
 import { currentUser } from '@/lib/auth';
-import { UPDATED } from '@/lib/content';
+import { FILM, UPDATED } from '@/lib/content';
 import { day } from '@/lib/dates';
 import { env } from '@/lib/env';
 import { directState } from '@/lib/promises';
@@ -54,7 +54,7 @@ function Footer() {
           </div>
           <nav aria-label="Give and adopt"><Link href="/pets">Pets</Link><Link href="/give">Give</Link><Link href="/ledger">Ledger</Link></nav>
           <nav aria-label="Rescuers"><Link href="/rescuers">For rescuers</Link><Link href="/estimate">Estimate a wait</Link><Link href="/sign-in">Sign in</Link></nav>
-          <nav aria-label="About"><Link href="/how-it-works">How it works</Link><Link href="/trial">The trial</Link><Link href="/help">Help</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></nav>
+          <nav aria-label="About"><Link href="/how-it-works">How it works</Link><Link href="/trial">The trial</Link><Out href={FILM}>The film</Out><Link href="/help">Help</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></nav>
         </div>
         <p className="end">
           <span>Last updated {day(UPDATED)}</span>

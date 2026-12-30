@@ -1,12 +1,13 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { blurred } from '@/components/blur';
-import { Icon } from '@/components/Icon';
 import { LedgerTable } from '@/components/Ledger';
 import { MoneyPath } from '@/components/MoneyPath';
+import { Out } from '@/components/Out';
 import { PetGrid } from '@/components/Pet';
 import { Reach } from '@/components/Reach';
 import { Tag3D } from '@/components/Tag3D';
+import { FILM } from '@/lib/content';
 import { env, stretchAllowed } from '@/lib/env';
 import { rm } from '@/lib/money';
 import { donorPath, listPets, needsDonor } from '@/lib/pets';
@@ -34,7 +35,7 @@ export default async function Home() {
             <p className="lead">Your money is spent only when the pet goes home. No home in 30 days? It covers another pet.</p>
             <div className="actions">
               <Link className="button" href={next ? donorPath(next) : '/give'}>{next ? `${next.direct ? 'Promise' : 'Cover'} ${next.fee_sen > RULES.maxCoverSen ? `${rm(RULES.maxCoverSen)} of ${next.name}’s fee` : `${next.name}’s fee, ${rm(next.fee_sen)}`}` : 'Give to the fund'}</Link>
-              <Link className="link" href="/pets">See all pets <Icon name="arrow" size={20} /></Link>
+              <Out className="link" href={FILM}>Watch the 3-minute film</Out>
             </div>
           </div>
           <div className="hero-photo">
@@ -46,7 +47,7 @@ export default async function Home() {
 
       <section className="section" aria-labelledby="waiting">
         <div className="wrap stack-l">
-          <div className="split"><h2 id="waiting">Likely to wait longest</h2><Link className="link" href="/pets">See all pets <Icon name="arrow" size={20} /></Link></div>
+          <div className="split"><h2 id="waiting">Likely to wait longest</h2><Link className="link" href="/pets">See all pets</Link></div>
           {row.length ? <PetGrid pets={row} /> : <p className="empty">No pets are listed yet. <Link href="/rescuers">List the first one</Link>.</p>}
         </div>
       </section>
@@ -56,7 +57,7 @@ export default async function Home() {
           <div className="stack narrow" style={{ marginTop: 56 }}>
             <h3>Or pay the rescuer yourself</h3>
             <p>Some rescuers have their own payment page. For their pets you make a promise and pay nothing today. When the pet has gone home, you pay the fee straight to the rescuer.</p>
-            <Link className="link" href="/how-it-works#ways">Compare the two ways <Icon name="arrow" size={20} /></Link>
+            <Link className="link" href="/how-it-works#ways">Compare the two ways</Link>
           </div></div>
       </section>
 
@@ -66,7 +67,7 @@ export default async function Home() {
             <div className="stack">
               <h2 id="reach">Why the fund covers more than it holds</h2>
               <p className="lead">Some covered pets are not adopted in time, so their fees are never called on. The fund uses that to cover more pets, and stops where the money would be enough 99 times in 100.</p>
-              <Link className="link" href="/how-it-works#fund">See how it is worked out <Icon name="arrow" size={20} /></Link>
+              <Link className="link" href="/how-it-works#fund">See how it is worked out</Link>
             </div>
             <Reach typicalSen={typical} chance={chance} basis={basis} />
           </div>
@@ -78,14 +79,14 @@ export default async function Home() {
           <h2 id="trial">Does paying the fee help?</h2>
           <div className="stack">
             <p className="lead">Past listings do not prove that it brings a home sooner. So rescuers can enter two similar pets in a public trial, and a random number that nobody controls picks which one gets a promised fee.</p>
-            <Link className="link" href="/trial">See the trial and try a draw <Icon name="arrow" size={20} /></Link>
+            <Link className="link" href="/trial">See the trial and try a draw</Link>
           </div>
         </div>
       </section>
 
       <section className="section field" aria-labelledby="ledger">
         <div className="wrap stack-l">
-          <div className="split"><h2 id="ledger">Latest in the ledger</h2><Link className="link" href="/ledger">Open the ledger <Icon name="arrow" size={20} /></Link></div>
+          <div className="split"><h2 id="ledger">Latest in the ledger</h2><Link className="link" href="/ledger">Open the ledger</Link></div>
           {lines.length ? <LedgerTable lines={lines} /> : <p className="empty">Nothing yet. The first gift will be the first line. <Link href="/give">Give</Link></p>}
         </div>
       </section>
@@ -96,7 +97,7 @@ export default async function Home() {
           <div className="stack">
             <h2 id="rescuer">Caring for a pet that needs a home?</h2>
             <p className="lead">List it here. If a donor promises its fee or the fund covers it, you are paid when it goes home.</p>
-            <div className="actions"><Link className="button plain" href="/join">List a pet</Link><Link className="link" href="/estimate">Estimate its wait first <Icon name="arrow" size={20} /></Link></div>
+            <div className="actions"><Link className="button plain" href="/join">List a pet</Link><Link className="link" href="/estimate">Estimate its wait first</Link></div>
           </div>
         </div>
       </section>

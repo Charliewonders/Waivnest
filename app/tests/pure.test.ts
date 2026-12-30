@@ -5,6 +5,7 @@ import { coveredChance, improvements, outlook, outlookFromRow, run, type PetFact
 import { boxed, parseRinggit, rm } from '@/lib/money';
 import { RULES } from '@/lib/rules';
 import { hashSecret, recoveryCode, saltOf, same } from '@/lib/tokens';
+import { trouble } from '@/lib/trouble';
 import parity from './parity.json';
 
 const pet: PetFacts = { species: 'dog', ageMonths: 48, sex: 'male', size: 'medium', coat: 'short', mixed: true, health: 'healthy', vaccinated: true, dewormed: true, sterilised: true, feeSen: 28000, photoCount: 2, storyLength: 100 };
@@ -171,4 +172,11 @@ describe('secrets', () => {
     expect(codes.size).toBe(200);
     for (const c of codes) expect(c).toMatch(/^[A-HJKMNP-Z2-9]{4}(-[A-HJKMNP-Z2-9]{4}){4}$/);
   });
+});
+
+describe('an unexpected error says what is known', () => {
+  it.each([
+    [{ code: 'ECONNREFUSED' }, 'cannot reach its records'], [{ code: 'CONNECT_TIMEOUT' }, 'cannot reach its records'], [{ code: '57P01' }, 'cannot reach its records'],
+    [{ type: 'StripeConnectionError', code: 'ECONNRESET' }, 'nothing was charged'], [{ code: '23505' }, 'A fault on our side'], [new Error('x'), 'A fault on our side'], [null, 'A fault on our side'],
+  ])('%o', (e, words) => { expect(trouble(e)).toContain(words); expect(trouble(e)).toContain('Press the button again'); });
 });

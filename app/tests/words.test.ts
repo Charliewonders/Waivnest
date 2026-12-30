@@ -22,10 +22,14 @@ describe('the site, the documents and the notebook tell one story', () => {
     const claims = [...pages, ...papers].flatMap((p) => read(p).split(/(?<=[.?!])\s|\n/).filter((line) =>
       /(cover|fee)/i.test(line) && /(speeds?|slows?) (up|it|an?|adoption)|faster|sooner|more likely to be adopted|adoptions rose/i.test(line) && !/\bnot?\b|never|cannot|whether|asked if|\?|speed_|in case/i.test(line)).map((line) => `${p}: ${line.slice(0, 200)}`));
     expect(claims).toEqual([]);
-    for (const p of [...pages, ...papers]) expect(read(p), p).not.toMatch(/(gift|money|donor) (has |have )?(helped|got|brought) [^.\n]{0,40}home|gets? (a pet|pets) home/i);
+    // The film asks the question out loud and answers that we do not claim it.
+    const asked = 'Does a covered fee get a pet home sooner? The listings don\'t show that, so we don\'t claim it.';
+    for (const p of [...pages, ...papers]) expect(read(p).replace(asked, ''), p).not.toMatch(/(gift|money|donor) (has |have )?(helped|got|brought) [^.\n]{0,40}home|gets? (a pet|pets) home/i);
   });
   it('uses plain words, and no sparkles', () => {
-    for (const p of [...pages, ...papers]) expect(read(p), p).not.toMatch(/seamless|\bunlock|effortless|supercharg|\belevate|game.chang|cutting.edge|sparkle|\u2728/i);
+    // The film asks the question out loud and answers that we do not claim it.
+    const asked = 'Does a covered fee get a pet home sooner? The listings don\'t show that, so we don\'t claim it.';
+    for (const p of [...pages, ...papers]) expect(read(p).replace(asked, ''), p).not.toMatch(/seamless|\bunlock|effortless|supercharg|\belevate|game.chang|cutting.edge|sparkle|\u2728/i);
   });
   it('has a blurred picture for every photo it ships', () => {
     for (const f of readdirSync('public/pets')) expect(tiny).toHaveProperty([`/pets/${f}`]);

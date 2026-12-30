@@ -112,7 +112,7 @@ export default async function Trial() {
         <h2 id="enter">Enter two of your pets</h2>
         <div className="stack">
           <p className="lead">Any rescuer whose payment page we have checked can enter. You keep choosing the homes, and you can take a pair out until a donor has promised.</p>
-          <div className="actions"><Link className="button" href="/desk#trial">Choose two pets</Link><Link className="link" href="/rescuers">How joining works <Icon name="arrow" size={20} /></Link></div>
+          <div className="actions"><Link className="button" href="/desk#trial">Choose two pets</Link><Link className="link" href="/rescuers">How joining works</Link></div>
         </div>
       </div></section>
     </>

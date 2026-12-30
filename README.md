@@ -2,7 +2,7 @@
 
 **Waivnest pays a shelter pet's adoption fee, and only when the pet goes home.**
 
-[Open the site](https://waivnest.vercel.app) · [How it is built](docs/HOW-IT-IS-BUILT.md) · [Notebook](notebook/waivnest.ipynb) · [Payments](docs/PAYMENTS.md) · [Security](docs/SECURITY.md)
+[Open the site](https://waivnest.vercel.app) · [Watch the 3-minute film](https://youtu.be/q9hs42TnyC0) · [How it is built](docs/HOW-IT-IS-BUILT.md) · [Notebook](notebook/waivnest.ipynb) · [Payments](docs/PAYMENTS.md) · [Security](docs/SECURITY.md)
 
 ![The home page: a ginger cat beside the words Pay a shelter pet's adoption fee, with a price tag hanging in front](docs/screenshots/1-home.png)
 
@@ -116,9 +116,9 @@ Open http://localhost:3000. To open the fund desk, create an account on the site
 ```
 app/        the website: pages, fund, payments, database, tests
 notebook/   the model, from raw listings to the file the website reads
-docs/       how it is built, design, payments, security, writeup, demo script, photos
+docs/       how it is built, design, payments, security, writeup, film script, photos
 ```
 
 ## Licence and credit
 
-Code: [MIT](LICENSE). Documents: [CC BY 4.0](docs/LICENSE.md). Photos: [Pexels](docs/PHOTOS.md). Typeface: Schibsted Grotesk, SIL Open Font License. The model was trained on competition data from PetFinder.my. No listing, photo or rescuer from it is in this repository.
+Code: [MIT](LICENSE). Documents: [CC BY 4.0](docs/LICENSE.md). Photos: [Pexels](docs/PHOTOS.md). Typeface: Schibsted Grotesk, SIL Open Font License, with a two-character copy in `app/public/fonts`. The model was trained on competition data from PetFinder.my. No listing, photo or rescuer from it is in this repository.

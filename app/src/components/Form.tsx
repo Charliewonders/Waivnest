@@ -41,8 +41,8 @@ export function usePatience(answer: FormState, rules?: FormName) {
 }
 
 /** Every form on the site. Shows problems next to the field, moves focus to the first one, and says when it worked. */
-export function Form({ action, children, submit, icon, className = 'form', onDone, compact, plain, bare, once, wait, rules }: {
-  action: Action; children?: ReactNode | ((s: FormState) => ReactNode); submit: string; icon?: IconName; className?: string;
+export function Form({ action, children, submit, className = 'form', onDone, compact, plain, bare, once, wait, rules }: {
+  action: Action; children?: ReactNode | ((s: FormState) => ReactNode); submit: string; className?: string;
   onDone?: (s: FormState) => ReactNode; compact?: boolean; plain?: boolean; bare?: boolean; once?: boolean; wait?: boolean; rules?: FormName;
 }) {
   const [answer, run, busy] = useActionState(action, {});
@@ -64,7 +64,7 @@ export function Form({ action, children, submit, icon, className = 'form', onDon
       {typeof children === 'function' ? children(state) : children}
       {state.problem && <p className="message bad" role="alert"><Icon name="warn" />{state.problem}</p>}
       {state.done && <Success>{state.done}</Success>}
-      <Submit icon={icon} compact={compact} plain={plain} bare={bare} busy={busy || wait} done={answer.done ? answer : undefined}>{submit}</Submit>
+      <Submit compact={compact} plain={plain} bare={bare} busy={busy || wait} done={answer.done ? answer : undefined}>{submit}</Submit>
     </form>
   );
 }
@@ -81,7 +81,7 @@ const STATUS: Record<string, readonly [string, string]> = {
 const statusOf = (label: ReactNode) => STATUS[typeof label === 'string' ? label.split(' ')[0]! : ''] ?? ['Working', 'Done'];
 
 /** The button keeps its size while its words change from the act, to working, to done. */
-export function Submit({ children, icon, compact, plain, bare, busy, done }: { children: ReactNode; icon?: IconName; compact?: boolean; plain?: boolean; bare?: boolean; busy?: boolean; done?: object }) {
+export function Submit({ children, compact, plain, bare, busy, done }: { children: ReactNode; compact?: boolean; plain?: boolean; bare?: boolean; busy?: boolean; done?: object }) {
   const { pending: sending } = useFormStatus();
   const pending = sending || !!busy;
   const [over, setOver] = useState<object | undefined>();
@@ -93,7 +93,7 @@ export function Submit({ children, icon, compact, plain, bare, busy, done }: { c
     <div>
       <button className={bare ? 'undo' : `button${compact ? ' compact' : ''}${plain ? ' plain' : ''}`} type="submit" disabled={pending}>
         <span className="swap">
-          <span className={hide(0)}>{icon && <Icon name={icon} size={20} />}{children}</span>
+          <span className={hide(0)}>{children}</span>
           <span className={hide(1)}><span className="spinner" aria-hidden="true" />{working}</span>
           <span className={hide(2)}><Icon name="check" size={20} />{worked}</span>
         </span>

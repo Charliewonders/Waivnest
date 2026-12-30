@@ -50,7 +50,7 @@ export function Header({ signedIn }: { signedIn: boolean }) {
           <button type="button" className="square corner" aria-label="Close menu" onClick={() => menu.current?.close()}><Icon name="close" /></button>
         </div>
         <nav aria-label="Menu">
-          {[...LINKS, account].map(([href, text]) => <Link key={href} href={href} aria-current={here(href)} onClick={() => menu.current?.close()}>{text}<Icon name="arrow" /></Link>)}
+          {[...LINKS, account].map(([href, text]) => <Link key={href} href={href} aria-current={here(href)} onClick={() => menu.current?.close()}>{text}</Link>)}
           <Link href="/give" className="button" onClick={() => menu.current?.close()}>Give</Link>
         </nav>
       </dialog>

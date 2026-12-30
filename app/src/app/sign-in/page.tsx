@@ -10,7 +10,7 @@ export default async function Page() {
   if (await currentUser()) redirect('/desk');
   return (
     <div className="page wrap"><div className="narrow stack-l" style={{ maxWidth: 480 }}>
-      <h1 className="calm">Sign in</h1>
+      <h1>Sign in</h1>
       <SignInForm />
       <p>New here? <Link href="/join">Create an account</Link><br />Forgot your password? <Link href="/recover">Use your recovery code</Link></p>
     </div></div>

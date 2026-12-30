@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Create an account', description: 'Jo
 export default function Page() {
   return (
     <div className="page wrap"><div className="narrow stack-l" style={{ maxWidth: 480 }}>
-      <h1 className="calm">Create a rescuer account</h1>
+      <h1>Create a rescuer account</h1>
       <JoinForm />
       <p className="until-done">Already have one? <Link href="/sign-in">Sign in</Link><br /><span className="small muted">By joining you accept the <Link href="/terms">terms</Link>.</span></p>
     </div></div>

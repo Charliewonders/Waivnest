@@ -60,6 +60,12 @@ await donor.goto(`${base}/pets?cover=needed`);
 const next = (await donor.locator('.pets a.pet:not([href$=luna], [href$=batu])').first().getAttribute('href')).split('/').pop();
 await pay(`/give?pet=${next}`);
 ok(await see(donor, '’s fee is covered'), 'paying the whole fee always covers the chosen pet');
+await donor.getByRole('button', { name: '30 days pass' }).click();
+ok(await see(donor, 'cover ended without an adoption'), 'a gift page says plainly that the cover ended and no fee was paid');
+const endedGift = donor.url();
+await pay(`/give?pet=${next}`, 20);
+await donor.goto(endedGift);
+ok(await see(donor, 'cover ended without an adoption') && !(await donor.getByText(/Waiting for|is kept for/).count()), 'an ended cover stays ended when somebody else gives to the same pet');
 await donor.goto(`${base}/give?pet=puteri`);
 ok(await see(donor, 'Puteri has gone home'), 'a donor is told when the chosen pet no longer needs a gift');
 

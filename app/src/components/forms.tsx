@@ -30,7 +30,7 @@ export function GiveForm({ pet, submit }: { pet: { id: string; name: string; fee
   const rest = pet ? (pet.feeSen - pet.givenSen) / 100 : 0;
   const amounts = [...new Set([...(pet ? [rest] : []), 50, 150, 300])].slice(0, 4);
   return (
-    <Form action={give} submit={submit} icon="arrow" rules="gift">
+    <Form action={give} submit={submit} rules="gift">
       {(s) => (
         <>
           <Amount amounts={amounts} start={pet ? rest : 150} state={s} pet={pet && { name: pet.name, rest, part: pet.givenSen > 0 }} />
@@ -154,19 +154,19 @@ export function EmailedLink({ link, works, kind }: { link: string; works: boolea
   const [good] = useState(works);
   if (!good) return (
     <>
-      <h1 className="calm">This link no longer works</h1>
+      <h1>This link no longer works</h1>
       <p className="lead">It has been used or is too old. {kind === 'email' ? 'You can ask for a new one on your desk.' : <Link href="/recover">Ask for a new one</Link>}</p>
     </>
   );
   if (kind === 'email') return (
     <>
-      <h1 className="calm">Confirm your email</h1>
+      <h1>Confirm your email</h1>
       <Form action={emailStep} submit="Confirm my email" once><input type="hidden" name="link" value={link} /><input type="hidden" name="step" value="confirm" /></Form>
     </>
   );
   return (
     <>
-      <h1 className="calm">Set a new password</h1>
+      <h1>Set a new password</h1>
       <Form action={recoverLinkAction} submit="Set new password" rules="newPassword" onDone={(s) => <SaveCode code={s.done!} title="Your password is changed" />}>
         {(s) => (
           <>

@@ -12,6 +12,12 @@ await Promise.all(['light', 'dark'].map(async (colorScheme) => {
     ok(!found.length, `${colorScheme} ${path} accessibility${found.length ? `: ${found.join('; ')}` : ''}`);
     const same = await p.$$eval('a[href^="http"]', (as) => as.filter((a) => a.origin !== location.origin && !(a.target === '_blank' && a.relList.contains('noopener'))).map((a) => a.href));
     if (same.length) ok(false, `${path}: ${same} would leave Waivnest in the same tab`);
+    const arrows = await p.evaluate(() => {
+      const box = document.createElement('span'); box.className = 'num'; box.style.cssText = 'position:absolute;display:inline'; document.body.append(box);
+      const [one, eight] = ['1111', '8888'].map((t) => { box.textContent = t; return box.getBoundingClientRect().width; }); box.remove();
+      return [...[...document.querySelectorAll('main a[target], footer a[target]')].filter((e) => !!e.querySelector('.icon') === e.classList.contains('button') || (!e.classList.contains('button') && !getComputedStyle(e).textDecorationLine.includes('underline'))).map((e) => `outside link "${e.innerText.trim()}"`), ...(one === eight ? [] : [`digits ${one} and ${eight} wide`])];
+    });
+    if (arrows.length) ok(false, `${path}: ${arrows.join(', ')}`);
     if (colorScheme === 'light') (await p.$$eval('a[href^="/"]', (as) => as.map((a) => a.getAttribute('href').split('#')[0]))).forEach((h) => h && links.add(h));
     for (const width of colorScheme === 'light' ? [320, 390, 768, 1024] : [390]) {
       await p.setViewportSize({ width, height: 800 });

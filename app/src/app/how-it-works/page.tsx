@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Icon } from '@/components/Icon';
 import { Out } from '@/components/Out';
 import { MoneyPath } from '@/components/MoneyPath';
+import { FILM } from '@/lib/content';
 import { day } from '@/lib/dates';
 import { env } from '@/lib/env';
 import { model, patterns } from '@/lib/model';
@@ -20,7 +20,7 @@ export default async function How() {
   const x = (v: number) => 40 + v * 400, y = (v: number) => 300 - v * 280;
   return (
     <>
-      <div className="page wrap"><h1>How it works</h1><MoneyPath level="h2" /></div>
+      <div className="page wrap"><header className="split"><h1>How it works</h1><Out className="link" href={FILM}>Watch the 3-minute film</Out></header><MoneyPath level="h2" /></div>
       <section className="section" id="ways"><div className="wrap stack-l">
         <h2>Two ways to pay a fee</h2>
         <table className="ledger-table compare">
@@ -70,7 +70,7 @@ export default async function How() {
             <div className="row"><dt>The same, with twice the extra adoptions we allow for</dt><dd className="end">{Math.round(m.fund_months_short_doubled! * m.fund_months!)}</dd></div>
           </dl>
           <p className="small muted">A coin toss would be right 50% of the time. Model {model.version}, {day(model.trainedAt)}.</p>
-          <Out className="link" href="https://github.com/Charliewonders/Waivnest/tree/main/notebook">Open the notebook <Icon name="arrow" size={20} /></Out>
+          <Out className="link" href="https://github.com/Charliewonders/Waivnest/tree/main/notebook">Open the notebook</Out>
         </div>
         <figure className="panel">
           <svg className="curve" viewBox="0 0 460 340" role="img" aria-label="Chance given against the share that was adopted, in ten groups. The points sit close to the line of a perfect match.">
@@ -89,7 +89,7 @@ export default async function How() {
           <p>{patterns}</p>
           {real && <p>We compared {m.fee_pets!.toLocaleString('en-MY')} past listings, like with like. Pets without a fee were adopted within 30 days {(m.fee_effect! * 100).toFixed(1)} points more often, but the true gap could be anywhere from {(-m.fee_low! * 100).toFixed(1)} points less to {(m.fee_high! * 100).toFixed(1)} points more. So we cannot say that covering a fee brings an adoption sooner. Only a trial that covers some pets and not others, picked at random, would show that. <Link href="/trial">We built one, in public</Link>.</p>}
           <p>What a cover does for certain is narrower. A rescuer gets back money already spent on the pet, and a donor’s money is spent only when a pet goes home.{real && <> In a test of {m.fund_months} months on past listings, paying every fee in advance took {rm(Math.round(m.fund_grant_cost!) * 100)} for each pet that went home. Paying only after the adoption took {rm(Math.round(m.fund_cover_cost!) * 100)}.</>}</p>
-          <p><Link className="link" href="/estimate">Try it on a pet of your own <Icon name="arrow" size={20} /></Link></p>
+          <p><Link className="link" href="/estimate">Try it on a pet of your own</Link></p>
         </div>
       </div></section>
     </>

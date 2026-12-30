@@ -17,10 +17,9 @@ import { answerCheck, askToLook, letters, makePairPromise, makePromise, savePayP
 import { apply, approve, approvePayPage, cameBack, cancelPayout, checkIdentity, chooseHome, confirmAsAdopter, confirmAsRescuer, createGift, decidePayment, judge, notWithMe, playEnding, Problem, receiveGift, recordPayout, rescuerAnswers, releaseHome, turnDown, turnDownPayPage } from '@/lib/service';
 import { RULES } from '@/lib/rules';
 import { token } from '@/lib/tokens';
+import { trouble } from '@/lib/trouble';
 import { enterTrial, leaveTrial, pairOf, sayWhere } from '@/lib/trial';
 import { z } from 'zod';
-
-const TROUBLE = 'Something went wrong on our side and nothing was changed. Try again in a minute.';
 
 /** Turns expected problems into a sentence on the page and hides everything else. */
 async function attempt<T>(work: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; problem: string }> {
@@ -31,9 +30,11 @@ async function attempt<T>(work: () => Promise<T>): Promise<{ ok: true; value: T 
   } catch (e) {
     if (e instanceof Problem) return { ok: false, problem: e.message };
     console.error(e);
-    return { ok: false, problem: TROUBLE };
+    return { ok: false, problem: trouble(e) };
   }
 }
+/** The work is already saved when the desk is told, so a failed email must not say otherwise. */
+const tellDesk = (subject: string, lines: string[]) => tell(db(), 'desk', subject, lines).catch(console.error);
 const uuid = (v: unknown): string => {
   const r = z.uuid().safeParse(v);
   if (!r.success) throw new Problem('This page is out of date. Reload it and try again.');
@@ -118,7 +119,7 @@ export async function payPage(_: FormState, data: FormData): Promise<FormState> 
   const form = check(payPageForm, data);
   if (!form.ok) return form.state;
   const done = await attempt(async () => { await limit('pay-page', 10, 3600, user.id); await savePayPage(user.id, form.value);
-    await tell(db(), 'desk', 'A payment page to check', [`${user.name} added or changed a payment page. Check it here: ${env.siteUrl}/admin`]); });
+    await tellDesk('A payment page to check', [`${user.name} added or changed a payment page. Check it here: ${env.siteUrl}/admin`]); });
   revalidatePath('/', 'layout');
   return done.ok ? { done: 'Saved. We check the page before donors see it.' } : { problem: done.problem, values: { name: form.value.name, url: form.value.url } };
 }
@@ -247,7 +248,7 @@ export async function savePet(_: FormState, data: FormData): Promise<FormState> 
     const code = letters(6);
     const slug = `${v.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pet'}-${token(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
     const [pet] = await db()<{ id: string }[]>`insert into waivnest.pets ${db()({ ...scored, code, slug, owner_id: user.id })} returning id`;
-    await tell(db(), 'desk', 'A listing to check', [`${user.name} listed ${v.name}. Check it here: ${env.siteUrl}/admin`]);
+    await tellDesk('A listing to check', [`${user.name} listed ${v.name}. Check it here: ${env.siteUrl}/admin`]);
     return pet!.id;
   });
   if (!done.ok) return { problem: done.problem };
@@ -334,7 +335,7 @@ export async function sendMessage(_: FormState, data: FormData): Promise<FormSta
   const done = await attempt(async () => {
     await limit('message', 5, 3600);
     await db()`insert into waivnest.messages ${db()(form.value)}`;
-    await tell(db(), 'desk', 'A message on Waivnest', [`Somebody wrote through the Help page. Read it here: ${env.siteUrl}/admin`]);
+    await tellDesk('A message on Waivnest', [`Somebody wrote through the Help page. Read it here: ${env.siteUrl}/admin`]);
   });
   return done.ok ? { done: 'Your message has been saved for the fund team.' } : { problem: done.problem };
 }

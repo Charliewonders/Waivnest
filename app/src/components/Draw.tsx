@@ -69,7 +69,7 @@ export function TryDraw({ pets, fee }: { pets: [Shown, Shown]; fee: string }) {
             <p className="lead strong">{chosen.name} gets the promise.</p>
             <p>Mixed with the pair’s name, number {said(state.number.round)} gave {state.first}. That is {state.first % 2 ? 'odd, which picks the second pet' : 'even, which picks the first pet'}.</p>
             <p className="mono muted"><Groups text={state.number.randomness} /></p>
-            <Out className="link" href={beaconUrl(state.number.round)}>See this number at its source <Icon name="arrow" size={20} /></Out>
+            <Out className="link" href={beaconUrl(state.number.round)}>See this number at its source</Out>
           </div>}
         </div>
       </div>

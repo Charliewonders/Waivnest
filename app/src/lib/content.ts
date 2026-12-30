@@ -2,7 +2,8 @@ import { env } from './env';
 import { rm } from './money';
 import { RULES } from './rules';
 
-export const UPDATED = '2026-12-28';
+export const UPDATED = '2026-12-30';
+export const FILM = 'https://youtu.be/q9hs42TnyC0';
 
 export const QUESTIONS = [
   { q: 'Is this real money?', a: `${env.live ? `Yes. Gifts go to ${env.fundHolder}, which holds the fund.` : 'Not in the fund yet. It takes test money until an organisation such as PetFinder.my or a registered shelter holds it.'} A promise for a pet that is not an example is real: you pay the rescuer on the rescuer’s own page. Every page says which it is before you give.` },

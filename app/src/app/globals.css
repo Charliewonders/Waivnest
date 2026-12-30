@@ -121,9 +121,9 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 .swap > .off { visibility: hidden; }
 .undo { font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; padding: 12px 8px; margin: -12px 0; }
 .undo:hover { text-decoration-thickness: 2px; }
-.link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 700; text-decoration: underline; }
-.link .icon { transition: transform 0.25s var(--ease); }
-.link:hover .icon { transform: translateX(3px); }
+.link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-weight: 700; text-decoration: underline; }
+a[target] > .icon { display: inline-block; vertical-align: -0.1em; }
+a[target]:not(.link) > .icon { margin-left: 2px; }
 .square { position: relative; width: 44px; height: 44px; display: inline-grid; place-items: center; border-radius: var(--control); transition: transform 0.2s var(--ease), background-color 0.2s var(--ease); }
 /* A button in a corner can be hit at the very edge of the screen. */
 .corner::after { content: ''; position: absolute; inset: -14px calc(-1 * var(--reach, var(--edge))) -14px 0; }
@@ -154,7 +154,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 .menu { position: fixed; inset: 0; z-index: 50; margin: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; border: 0; padding: 0; background: var(--page); color: var(--ink); }
 .menu .top { display: flex; justify-content: space-between; align-items: center; min-height: 72px; padding-inline: var(--edge); }
 .menu nav { padding: 24px var(--edge) 48px; }
-.menu nav a { display: flex; justify-content: space-between; align-items: center; font-size: var(--xl); font-weight: 800; letter-spacing: -0.028em; text-decoration: none; padding-block: 12px; }
+.menu nav a { display: block; font-size: var(--xl); font-weight: 800; letter-spacing: -0.028em; text-decoration: none; padding-block: 12px; }
 .menu nav a:not(.button):hover { text-decoration: underline; text-decoration-thickness: 3px; }
 .menu nav a.button { display: flex; justify-content: center; font-size: var(--m); letter-spacing: 0; width: 100%; margin-top: 28px; }
 .menu[open] { animation: drop 0.45s var(--ease); }
@@ -165,7 +165,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 .site-footer .grid > :first-child { grid-column: 1 / -1; }
 @media (min-width: 900px) { .site-footer .grid { grid-template-columns: 2fr 1fr 1fr 1fr; } .site-footer .grid > :first-child { grid-column: auto; } }
 .site-footer a { display: block; padding-block: 7px; text-decoration: none; }
-.site-footer a:hover { text-decoration: underline; }
+.site-footer a:hover, .site-footer a[target] { text-decoration: underline; }
 .site-footer .brand-line svg { width: 190px; height: auto; display: block; margin-bottom: 20px; }
 .site-footer .end { margin-top: 56px; padding-top: 24px; border-top: 1px solid rgb(255 255 255 / 0.25); display: flex; flex-wrap: wrap; gap: 8px 32px; justify-content: space-between; font-size: var(--s); }
 .site-footer .end a { display: inline; padding: 0; text-decoration: underline; }
@@ -274,6 +274,9 @@ a.row:hover, .opens:hover, details.ask summary:hover { background: var(--lit); b
 .opens td:first-child a::after { content: ''; position: absolute; inset: 0; }
 .long { overflow-wrap: anywhere; }
 .row.one { grid-template-columns: minmax(0, 1fr); }
+/* Digits of one width in columns. The typeface would widen commas and points too, so those two come from a small copy of it without that rule. */
+@font-face { font-family: 'Waivnest Marks'; src: url('/fonts/marks.woff2') format('woff2'); font-weight: 400 900; unicode-range: U+2C, U+2E; font-display: swap; }
+.num, .row .end { font-family: 'Waivnest Marks', 'Schibsted Grotesk Variable', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .row .end { text-align: right; font-weight: 700; }
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 32px; }
 .facts dt { color: var(--muted); }
