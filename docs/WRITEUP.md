@@ -32,7 +32,7 @@ Ranking pets by `AdoptionSpeed` only says who to cover first. Money depends on t
 
 **Facts a rescuer has on day one.** Kind, age, size, coat, health, vaccination, fee, photos and length of the story. A higher fee may not raise the chance, and more photos may not lower it.
 
-**A choice made by rule.** We compare the average, a logistic regression and boosted trees. The one with the lowest log loss on unseen rescuers runs on the website. On the 14,993 real listings, boosted trees won both questions. Given one pet adopted within 30 days and one that was not, the model picks the right one 67% of the time (95% range 66% to 69%). For still waiting after 100 days it is 72% (70% to 73%). Its Brier score, where lower is better, is 0.227 against 0.250 for guessing the average. The notebook lists the scores of all three models, and checks dogs, cats, ages, health, fees and photos apart, so the weaker groups show.
+**A choice made by rule.** We compare the average, a logistic regression and boosted trees. The one with the lowest log loss on unseen rescuers runs on the website. On the 14,993 real listings, boosted trees won both questions. Given one pet adopted within 30 days and one that was not, the model picks the right one 67% of the time (95% range 66% to 69%). For still waiting after 100 days it is 72% (70% to 73%). Its Brier score, where lower is better, is 0.227 against 0.250 for guessing the average. Logistic regression picks right 64% and 68% of the time. The model is weakest on pets over 7 years, at 61%: the listings hold only 141.
 
 **Chances that can be trusted.** Scores are corrected on other rescuers' pets and checked in ten groups. The average gap between the chance given and what happened is 0.8 points.
 
@@ -102,7 +102,7 @@ The PetFinder.my listings are for non-commercial use, so charging waits for perm
 
 **Site:** https://waivnest.vercel.app
 **Film, 2 minutes 59 seconds:** https://youtu.be/q9hs42TnyC0
-**Notebook:** https://github.com/Charliewonders/Waivnest/tree/main/notebook
+**Notebook:** https://www.kaggle.com/code/alisacharles/notebookadba9a3795
 **Code:** https://github.com/Charliewonders/Waivnest
 
 Data credit: PetFinder.my. Text: CC BY 4.0.
